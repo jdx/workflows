@@ -1,6 +1,13 @@
 # Changelog
 
 ---
+## [1.3.1](https://github.com/jdx/workflows/compare/v1.3.0..v1.3.1) - 2026-12-01
+
+### ⚙️ Miscellaneous Tasks
+
+- install new mise releases immediately so downloads retry GitHub's status 618 (#37) by [@jdx](https://github.com/jdx) in [#37](https://github.com/jdx/workflows/pull/37)
+
+---
 ## [1.3.0](https://github.com/jdx/workflows/compare/v1.2.1..v1.3.0) - 2026-11-28
 
 ### 🚀 Features
