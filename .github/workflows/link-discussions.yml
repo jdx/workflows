@@ -81,6 +81,10 @@ name: link-discussions
 # public repositories by default, and on pull_request a merged fork PR gets a
 # read-only token and can't comment on or close discussions.
 #
+# The example assumes one pull request per push. It looks up only the pushed head
+# commit, so a repository that adds a merge queue merging several pull requests
+# at once needs a lookup over every pushed commit.
+#
 # Run it by hand with workflow_dispatch (a dry run by default) to preview or
 # repair a merged pull request.
 on:
