@@ -20,25 +20,66 @@ name: link-discussions
 # Caller repos add:
 #
 #   name: link-discussions
+#
+#   # Comments on the discussions a merged pull request references, and closes the
+#   # ones it fixes. See jdx/workflows for the workflow implementation.
+#
 #   on:
-#     pull_request_target: # zizmor: ignore[dangerous-triggers]
-#       types: [closed]
+#     # GitHub blocks pull_request_target in public repositories by default, and
+#     # pull_request only gets a read-only token when a fork pull request merges.
+#     # The push that a merge makes to main can write discussions either way.
+#     push:
+#       branches: [main]
+#
+#   concurrency:
+#     group: ${{ github.workflow }}-caller-${{ github.sha }}
+#     cancel-in-progress: false
+#
 #   permissions: {}
+#
 #   jobs:
+#     find-pull-request:
+#       runs-on: ubuntu-latest
+#       timeout-minutes: 5
+#       permissions:
+#         contents: read
+#         pull-requests: read
+#       outputs:
+#         number: ${{ steps.find.outputs.number }}
+#       steps:
+#         - id: find
+#           env:
+#             GH_TOKEN: ${{ github.token }}
+#           # GitHub can take a moment to associate a new commit with its pull
+#           # request. A commit pushed without one leaves the number empty.
+#           run: |
+#             for attempt in 1 2 3 4 5; do
+#               number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+#                 --jq "map(select(.merged_at and .merge_commit_sha == \"$GITHUB_SHA\" and .base.ref == \"$GITHUB_REF_NAME\")) | .[0].number // empty")
+#               if [[ -n "$number" || "$attempt" == 5 ]]; then
+#                 break
+#               fi
+#               sleep 10
+#             done
+#             echo "Pull request: ${number:-none}"
+#             echo "number=$number" >>"$GITHUB_OUTPUT"
+#
 #     link-discussions:
-#       if: github.event.pull_request.merged == true
+#       needs: find-pull-request
+#       if: needs.find-pull-request.outputs.number != ''
 #       permissions:
 #         contents: read
 #         issues: read
 #         pull-requests: read
 #         discussions: write
 #       uses: jdx/workflows/.github/workflows/link-discussions.yml@<sha> # vX.Y.Z
+#       with:
+#         pr_number: ${{ fromJSON(needs.find-pull-request.outputs.number) }}
 #
-# The caller must use pull_request_target: on pull_request, a merged fork PR
-# gets a read-only token and can't comment on or close discussions. That is
-# safe here because this workflow never checks out or runs the pull request's
-# code; it reads the PR body through the API. The zizmor ignore records that
-# for the dangerous-triggers audit.
+# The caller runs on the push to main that a squash merge makes, finds the pull
+# request, and passes it as pr_number. GitHub blocks pull_request_target in
+# public repositories by default, and on pull_request a merged fork PR gets a
+# read-only token and can't comment on or close discussions.
 #
 # Run it by hand with workflow_dispatch (a dry run by default) to preview or
 # repair a merged pull request.
