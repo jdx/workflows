@@ -74,7 +74,7 @@ name: link-discussions
 #         discussions: write
 #       uses: jdx/workflows/.github/workflows/link-discussions.yml@<sha> # vX.Y.Z
 #       with:
-#         pr_number: ${{ fromJSON(needs.find-pull-request.outputs.number) }}
+#         pr_number: ${{ fromJSON(needs.find-pull-request.outputs.number || '0') }}
 #
 # The caller runs on the push to main that a squash merge makes, finds the pull
 # request, and passes it as pr_number. GitHub blocks pull_request_target in
