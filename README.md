@@ -83,14 +83,14 @@ it needs `pull_request_target`.
 ## link-discussions
 
 GitHub closes issues named with `Fixes #N` when a pull request merges, but
-not discussions. `link-discussions.yml` runs on the merged pull request,
+not discussions. `link-discussions.yml` takes a merged pull request,
 comments on each discussion its body references, and closes the ones named
 with a closing keyword (`Fixes #42`, `Fixes: #42`, or a full URL to a
 discussion in the same repository). `Refs #42` and `Discussion: #42` only
 comment. It parses closing references with the same code as
 `comment-release-fixes.yml`, so every discussion it closes later gets the
-"Fixed in vX" release comment. See the workflow's header comment for the
-caller setup.
+"Fixed in vX" release comment. Callers run it from the push to `main` that a
+merge makes. See the workflow's header comment for the caller setup.
 
 ## Entire checkpoints
 
