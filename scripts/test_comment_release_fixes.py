@@ -1,7 +1,9 @@
 import importlib.util
 import pathlib
 import re
+import subprocess
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("release", pathlib.Path(__file__).with_name("comment-release-fixes.py"))
 release = importlib.util.module_from_spec(spec)
@@ -254,6 +256,43 @@ still an example
         self.assertIn('"dry_run": true', output[0])
         self.assertTrue(any("[dry run] would comment on issue #2" in line for line in output))
         self.assertFalse(any(method == "POST" for _, method, _ in api.calls))
+
+
+class GHRetryTests(unittest.TestCase):
+    def run_gh(self, results, method="GET"):
+        calls, sleeps = [], []
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            code, out, err = results.pop(0)
+            return subprocess.CompletedProcess(cmd, code, out, err)
+        with mock.patch.object(release.subprocess, "run", fake_run):
+            gh = release.GH(sleep=sleeps.append)
+            try:
+                return gh.api("repos/acme/tool/compare/v1...v2", method), calls, sleeps
+            except release.Failure as e:
+                return e, calls, sleeps
+
+    def test_server_error_on_a_read_is_retried(self):
+        result, calls, sleeps = self.run_gh([
+            (1, "", "gh: Server Error (HTTP 502)"),
+            (0, '{"status": "ahead"}', ""),
+        ])
+        self.assertEqual(result, {"status": "ahead"})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(sleeps, [2])
+
+    def test_persistent_server_error_fails_after_retries(self):
+        result, calls, sleeps = self.run_gh([(1, "", "gh: Server Error (HTTP 502)")] * 4)
+        self.assertIsInstance(result, release.Failure)
+        self.assertEqual(result.status, 502)
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(sleeps, list(release.RETRY_DELAYS))
+
+    def test_client_errors_and_writes_are_not_retried(self):
+        result, calls, _ = self.run_gh([(1, "", "gh: Not Found (HTTP 404)")])
+        self.assertEqual((result.status, len(calls)), (404, 1))
+        result, calls, _ = self.run_gh([(1, "", "gh: Server Error (HTTP 502)")], method="POST")
+        self.assertEqual((result.status, len(calls)), (502, 1))
 
 
 if __name__ == "__main__":
