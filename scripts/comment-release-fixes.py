@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Notify closed, explicit same-repository fixes after a release ships."""
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, time
 
 KEYWORD = r"(?:close(?:s|d)?|fix(?:es|ed)?|resolve(?:s|d)?)"
 REF = re.compile(rf"\b{KEYWORD}\s*:?\s+(?:discussion\s+)?(?:(?P<url>https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/(?:issues|discussions)/(?P<urlnum>[1-9]\d*))|#(?P<num>[1-9]\d*))\b", re.I)
@@ -47,14 +47,26 @@ def refs(body, owner, repo):
         elif m["owner"].lower()==owner.lower() and m["repo"].lower()==repo.lower(): result.append(int(m["urlnum"]))
     return list(dict.fromkeys(result))
 
+# GitHub answers a few of the hundreds of compare calls that base_release makes
+# for a repository with a long release history with a 5xx.  One of them used to
+# fail the whole run, so retry reads that hit one.  Writes are not retried: a
+# timed-out POST may still have posted its comment.
+RETRY_STATUSES = {500, 502, 503, 504}
+RETRY_DELAYS = (2, 5, 15)
+
 class GH:
+    def __init__(self, sleep=time.sleep): self.sleep=sleep
     def api(self, path, method="GET", data=None):
         cmd=["gh","api",path,"-X",method]
         if data is not None: cmd += ["--input","-"]
-        r=subprocess.run(cmd,input=json.dumps(data) if data is not None else None,text=True,capture_output=True)
-        if r.returncode:
+        for delay in (*RETRY_DELAYS, None):
+            r=subprocess.run(cmd,input=json.dumps(data) if data is not None else None,text=True,capture_output=True)
+            if not r.returncode: break
             match=re.search(r"\bHTTP\s+(\d{3})\b",r.stderr)
-            raise Failure(f"{path}: {r.stderr.strip() or 'GitHub API request failed'}",int(match.group(1)) if match else None)
+            status=int(match.group(1)) if match else None
+            if delay is None or method!="GET" or status not in RETRY_STATUSES:
+                raise Failure(f"{path}: {r.stderr.strip() or 'GitHub API request failed'}",status)
+            self.sleep(delay)
         try: return json.loads(r.stdout)
         except json.JSONDecodeError as e: raise Failure(f"{path}: invalid JSON response") from e
     def gql(self, query, **values):
