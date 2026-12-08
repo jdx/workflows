@@ -1,6 +1,21 @@
 # Changelog
 
 ---
+## [1.3.2](https://github.com/jdx/workflows/compare/v1.3.1..v1.3.2) - 2026-12-06
+
+### 🐛 Bug Fixes
+
+- **(comment-release-fixes)** retry GitHub 5xx responses on reads (#42) by [@jdx](https://github.com/jdx) in [#42](https://github.com/jdx/workflows/pull/42)
+
+### 📚 Documentation
+
+- **(link-discussions)** call the workflow from push, not pull_request_target (#41) by [@jdx](https://github.com/jdx) in [#41](https://github.com/jdx/workflows/pull/41)
+
+### ⚙️ Miscellaneous Tasks
+
+- require mise 2026.12.0 with mise-action's min_version (#39) by [@jdx](https://github.com/jdx) in [#39](https://github.com/jdx/workflows/pull/39)
+
+---
 ## [1.3.1](https://github.com/jdx/workflows/compare/v1.3.0..v1.3.1) - 2026-12-01
 
 ### ⚙️ Miscellaneous Tasks
