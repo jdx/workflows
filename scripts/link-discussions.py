@@ -33,7 +33,7 @@ def link(gh, repo, number, dry, actor, out=print):
     found = targets(pr.get("body") or "", owner, name)
     out(json.dumps({"pull": number, "refs": [{"number": n, "close": c} for n, c in found], "dry_run": dry}))
     marker = mark(number)
-    body = f"{marker}\nImplemented in [#{number}]({pr['html_url']}): {pr['title']}"
+    body = f"{marker}\nImplemented in [#{number}]({pr['html_url']}): {pr['title']}\n\n{release.REPLY_REQUEST}"
     failures = []
     for n, close in found:
         try:

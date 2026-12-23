@@ -31,7 +31,7 @@ jobs:
         with:
           repository: jdx/workflows
           # Immutable shared-code pin: never execute a caller checkout.
-          ref: dd1286804ba034d31af20a660f0bb442c58a1756
+          ref: e4358b16d193c13d2d1898c7caacc6d3b45c8250
           path: workflows
           persist-credentials: false
       - env:

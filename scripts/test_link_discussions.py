@@ -99,7 +99,7 @@ class LinkTests(unittest.TestCase):
         api = API(pull("Fixes #5"), discussions={5: discussion(5)})
         run(api)
         self.assertEqual(api.writes, [
-            ("comment", {"id": "D5", "body": "<!-- link-discussions:#99 -->\nImplemented in [#99](https://github.com/acme/tool/pull/99): Add the thing"}),
+            ("comment", {"id": "D5", "body": "<!-- link-discussions:#99 -->\nImplemented in [#99](https://github.com/acme/tool/pull/99): Add the thing\n\n" + link.release.REPLY_REQUEST}),
             ("close", {"id": "D5"}),
         ])
 
