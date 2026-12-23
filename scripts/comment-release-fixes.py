@@ -145,8 +145,16 @@ def get_discussion(gh, owner, repo, number):
         if not pi["hasNextPage"]: return {**d,"all_comments":comments}
         cursor=pi["endCursor"]
 
+# Ends every "Fixed in" and "Implemented in" comment.  People confirmed fixes
+# with long write-ups that had to be read in full to see if anything was left.
+# <details> is in backticks so that it shows as text; bare, it would open a
+# collapsed block.
+REPLY_REQUEST = ("If this works for you, a 👍 is all we need. No need to write up what you tested or how the fix works. "
+                 "If something's still broken or you need something else, say so in the first line, "
+                 "and put any supporting detail in a `<details>` block.")
+
 def mark(prefix,tag): return f"<!-- {prefix}:{tag} -->"
-def text(repo,tag,pr,prefix,upgrade): return f"{mark(prefix,tag)}\nFixed in [{tag}](https://github.com/{repo}/releases/tag/{tag}) by #{pr}."+(f" {upgrade}" if upgrade else "")
+def text(repo,tag,pr,prefix,upgrade): return f"{mark(prefix,tag)}\nFixed in [{tag}](https://github.com/{repo}/releases/tag/{tag}) by #{pr}."+(f" {upgrade}" if upgrade else "")+f"\n\n{REPLY_REQUEST}"
 def owned(login,actor): return login==actor or (actor=="github-actions[bot]" and login in {"github-actions", "github-actions[bot]"})
 def has_issue_comment(gh,repo,num,marker,actor):
     return any(owned(c.get("user",{}).get("login"),actor) and marker in (c.get("body") or "") for c in paged(gh,f"repos/{repo}/issues/{num}/comments"))

@@ -258,6 +258,16 @@ still an example
         self.assertFalse(any(method == "POST" for _, method, _ in api.calls))
 
 
+class TextTests(unittest.TestCase):
+    def test_reply_request_is_its_own_paragraph(self):
+        fixed = "<!-- acme:v2 -->\nFixed in [v2](https://github.com/acme/tool/releases/tag/v2) by #9."
+        self.assertEqual(release.text("acme/tool", "v2", 9, "acme", ""), f"{fixed}\n\n{release.REPLY_REQUEST}")
+        self.assertEqual(release.text("acme/tool", "v2", 9, "acme", "Run `up`."), f"{fixed} Run `up`.\n\n{release.REPLY_REQUEST}")
+
+    def test_reply_request_shows_details_as_text(self):
+        self.assertNotIn("<details>", release.REPLY_REQUEST.replace("`<details>`", ""))
+
+
 class GHRetryTests(unittest.TestCase):
     def run_gh(self, results, method="GET"):
         calls, sleeps = [], []

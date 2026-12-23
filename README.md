@@ -89,7 +89,9 @@ with a closing keyword (`Fixes #42`, `Fixes: #42`, or a full URL to a
 discussion in the same repository). `Refs #42` and `Discussion: #42` only
 comment. It parses closing references with the same code as
 `comment-release-fixes.yml`, so every discussion it closes later gets the
-"Fixed in vX" release comment. Callers run it from the push to `main` that a
+"Fixed in vX" release comment. Both comments end by asking for a 👍 instead of a
+write-up when the fix works (`REPLY_REQUEST` in
+`scripts/comment-release-fixes.py`). Callers run it from the push to `main` that a
 merge makes. See the workflow's header comment for the caller setup.
 
 ## Entire checkpoints
