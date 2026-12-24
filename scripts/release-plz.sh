@@ -79,6 +79,6 @@ git push origin release --force
 if gh pr create --title "chore: release $version" --body "$changelog" --label "release"; then
 	echo "Created new release PR"
 else
-	gh pr edit --title "chore: release $version" --body "$changelog"
+	gh pr edit --title "chore: release $version" --body "$changelog" --add-label "release"
 	echo "Updated existing release PR"
 fi
