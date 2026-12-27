@@ -122,10 +122,11 @@ jobs:
             if [[ $status == D ]]; then
               jq -cn --arg path "$path" '{deletions: {path: $path}}'
             else
-              # GitHub's API takes a path and contents, so it can't commit a
-              # symlink, an executable or a change of mode.
-              if [[ $new_mode != 100644 || $old_mode != @(000000|100644) ]]; then
-                echo "::error::$path is not a regular file, or its mode is not 644" >&2
+              # GitHub's API takes a path and contents. It keeps the mode of a
+              # file that exists and gives a new one 644, so it can't commit a
+              # symlink, a new executable or a change of mode.
+              if [[ $old_mode-$new_mode != @(000000-100644|100644-100644|100755-100755) ]]; then
+                echo "::error::$path is a symlink, a new executable or a change of mode" >&2
                 exit 1
               fi
               # Through a file: the contents can be too long for an argument.

@@ -40,6 +40,8 @@ class UpgradeFixupTest(unittest.TestCase):
         self.write("docs/cli/index.md", "one\n")
         self.write("cli.kdl", "one\n")
         self.write("README.md", "one\n")
+        self.write("docs/cli/run.sh", "one\n")
+        (self.repo / "docs/cli/run.sh").chmod(0o755)
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
@@ -104,7 +106,7 @@ class UpgradeFixupTest(unittest.TestCase):
         (self.repo / "cli.kdl").symlink_to("/etc/hostname")
         result = self.run_step("Collect the changed files")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("cli.kdl is not a regular file", result.stderr)
+        self.assertIn("cli.kdl is a symlink", result.stderr)
 
     def test_fails_on_a_path_that_does_not_exist(self):
         self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
@@ -135,8 +137,15 @@ class UpgradeFixupTest(unittest.TestCase):
                 (self.repo / path).chmod(0o755)
                 result = self.run_step("Collect the changed files")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"{path} is not a regular file, or its mode", result.stderr)
+                self.assertIn(f"{path} is a symlink, a new executable or a change of mode", result.stderr)
                 (self.repo / path).chmod(0o644)
+
+    def test_updates_an_existing_executable(self):
+        self.write("docs/cli/run.sh", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changes = json.loads((self.runner / "changes.json").read_text())
+        self.assertEqual([a["path"] for a in changes["additions"]], ["docs/cli/run.sh"])
 
     def test_compares_with_the_pushed_commit(self):
         self.write("cli.kdl", "two\n")
