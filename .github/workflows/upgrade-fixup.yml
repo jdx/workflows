@@ -28,6 +28,7 @@ name: upgrade-fixup
 #     # false, so that the commit this makes doesn't cancel the run that made it.
 #     group: ${{ github.workflow }}-caller-${{ github.ref }}
 #     cancel-in-progress: false
+#     queue: max
 #
 #   jobs:
 #     upgrade-fixup:
@@ -114,11 +115,16 @@ jobs:
             fi
             paths+=("$path")
           done <<<"$PATHS"
-          git add -A -- "${paths[@]}"
+          if [[ ${#paths[@]} == 0 ]]; then
+            echo "::error::the paths input is empty" >&2
+            exit 1
+          fi
+          # From the pushed commit, because the task can stage and commit files.
+          git reset -q "$GITHUB_SHA"
+          git -c core.filemode=true add -A -- "${paths[@]}"
           : >"$RUNNER_TEMP/changes"
-          # Against the pushed commit, because the task can make commits.
           while IFS= read -r -d '' change && IFS= read -r -d '' path; do
-            read -r old_mode new_mode _ _ status <<<"${change#:}"
+            read -r old_mode new_mode _ blob status <<<"${change#:}"
             if [[ $status == D ]]; then
               jq -cn --arg path "$path" '{deletions: {path: $path}}'
             else
@@ -130,7 +136,7 @@ jobs:
                 exit 1
               fi
               # Through a file: the contents can be too long for an argument.
-              base64 <"$path" | tr -d '\n' >"$RUNNER_TEMP/contents"
+              git cat-file blob "$blob" | base64 | tr -d '\n' >"$RUNNER_TEMP/contents"
               jq -cn --arg path "$path" --rawfile contents "$RUNNER_TEMP/contents" \
                 '{additions: {path: $path, contents: $contents}}'
             fi >>"$RUNNER_TEMP/changes"

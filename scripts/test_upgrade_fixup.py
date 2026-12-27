@@ -108,6 +108,17 @@ class UpgradeFixupTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cli.kdl is a symlink", result.stderr)
 
+    def test_never_reads_the_target_of_a_hidden_symlink(self):
+        self.write("cli.kdl", "two\n")
+        self.git("add", "cli.kdl")
+        self.git("update-index", "--assume-unchanged", "cli.kdl")
+        (self.repo / "cli.kdl").unlink()
+        (self.repo / "cli.kdl").symlink_to("/etc/hostname")
+        self.run_step("Collect the changed files")
+        if (self.runner / "changes.json").exists():
+            contents = json.loads((self.runner / "changes.json").read_text())["additions"][0]["contents"]
+            self.assertEqual(base64.b64decode(contents), b"two\n")
+
     def test_fails_on_a_path_that_does_not_exist(self):
         self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
 
@@ -146,6 +157,36 @@ class UpgradeFixupTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         changes = json.loads((self.runner / "changes.json").read_text())
         self.assertEqual([a["path"] for a in changes["additions"]], ["docs/cli/run.sh"])
+
+    def test_notices_modes_when_git_is_set_to_ignore_them(self):
+        self.git("config", "core.filemode", "false")
+        (self.repo / "cli.kdl").chmod(0o755)
+        self.assertNotEqual(self.run_step("Collect the changed files").returncode, 0)
+
+    def test_refuses_no_paths(self):
+        self.write("README.md", "two\n")
+        for paths in ("", "\n\n"):
+            with self.subTest(paths):
+                result = self.run_step("Collect the changed files", paths)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("paths input is empty", result.stderr)
+
+    def test_collects_what_git_would_commit(self):
+        # A clean filter changes what is committed, compared with the file.
+        self.git("config", "filter.up.clean", "tr a-z A-Z")
+        (self.repo / ".git/info/attributes").write_text("cli.kdl filter=up\n")
+        self.write("cli.kdl", "two\n")
+        self.assertEqual(self.run_step("Collect the changed files").returncode, 0)
+        changes = json.loads((self.runner / "changes.json").read_text())
+        self.assertEqual(base64.b64decode(changes["additions"][0]["contents"]), b"TWO\n")
+
+    def test_collects_a_deletion_the_task_committed(self):
+        self.git("rm", "-q", "cli.kdl")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "by the task")
+        result = self.run_step("Collect the changed files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changes = json.loads((self.runner / "changes.json").read_text())
+        self.assertEqual(changes, {"additions": [], "deletions": [{"path": "cli.kdl"}]})
 
     def test_compares_with_the_pushed_commit(self):
         self.write("cli.kdl", "two\n")
