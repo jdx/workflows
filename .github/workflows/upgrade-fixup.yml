@@ -1,0 +1,175 @@
+name: upgrade-fixup
+
+# Reusable workflow: regenerates files on the pull requests that
+# `mise upgrade --pr` opens, and commits them to the pull request's branch.
+#
+# mise updates manifests and lockfiles, but not files generated from them. A
+# repository whose CI fails on a stale CLI reference, for example, needs it
+# regenerated when `usage` is updated. This runs a mise task and commits the
+# paths it wrote, with the Mise-Upgrade-Fixup trailer that lets mise keep
+# updating the branch:
+# https://mise.jdx.dev/dev-tools/update-automation.html#let-a-ci-job-fix-a-pull-request
+#
+# Caller repos add:
+#
+#   name: upgrade-fixup
+#
+#   # Regenerates files on mise's dependency update pull requests. See
+#   # jdx/workflows for the workflow implementation.
+#
+#   on:
+#     push:
+#       branches: ['mise/upgrade-**']
+#
+#   permissions: {}
+#
+#   jobs:
+#     upgrade-fixup:
+#       permissions:
+#         contents: read
+#       uses: jdx/workflows/.github/workflows/upgrade-fixup.yml@<sha> # vX.Y.Z
+#       with:
+#         task: render
+#         paths: |
+#           mycli.usage.kdl
+#           docs/cli
+#       secrets:
+#         token: ${{ secrets.RELEASE_PLZ_TOKEN }}
+#
+# The token needs write access to contents. It can't be the workflow's own
+# token, because a commit made with that starts no CI.
+#
+# The task runs code from the updated dependencies, so its job never gets the
+# token. A second job, which checks out nothing, commits what the first one
+# made, only under `paths` and only while the branch is at the commit that the
+# files were made from.
+on:
+  workflow_call:
+    inputs:
+      task: { required: true, type: string, description: 'mise task that regenerates the files' }
+      paths: { required: true, type: string, description: 'Files and directories to commit, one per line' }
+      install_args: { required: false, type: string, default: '', description: 'Tools to install, all by default' }
+    secrets:
+      token: { required: true, description: 'Commits the files, so that CI runs on the commit' }
+
+permissions: {}
+
+jobs:
+  generate:
+    # The commit made below starts the caller again. Skipping it means that a
+    # task whose output differs on each run can't loop.
+    if: >-
+      github.event_name == 'push' && !github.event.deleted &&
+      !contains(github.event.head_commit.message, 'Mise-Upgrade-Fixup:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # On the job, so that the skipped run doesn't cancel the one that made the
+    # commit. A re-run may be for an old commit, so it gets its own group.
+    concurrency:
+      group: upgrade-fixup-${{ github.ref }}-${{ github.run_attempt > 1 && github.run_id || 'push' }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          min_version: 2026.12.0
+          install_args: ${{ inputs.install_args }}
+          cache: false
+        env:
+          MISE_LOCKED: '1'
+      - name: Regenerate the files
+        env:
+          TASK: ${{ inputs.task }}
+        run: mise run "$TASK"
+      - name: Collect the changed files
+        id: collect
+        env:
+          PATHS: ${{ inputs.paths }}
+          GIT_LITERAL_PATHSPECS: '1'
+        # Writes GitHub's FileChanges JSON.
+        run: |
+          set -euo pipefail
+          paths=()
+          while IFS= read -r path; do
+            [[ -z $path ]] || paths+=("$path")
+          done <<<"$PATHS"
+          git add -A -- "${paths[@]}"
+          : >"$RUNNER_TEMP/changes"
+          while IFS= read -r -d '' change && IFS= read -r -d '' path; do
+            if [[ $change == D ]]; then
+              jq -cn --arg path "$path" '{deletions: {path: $path}}'
+            else
+              # Reading a symlink would commit the contents of its target.
+              if [[ ! -f $path || -L $path ]]; then
+                echo "::error::$path is not a regular file" >&2
+                exit 1
+              fi
+              # Through a file: the contents can be too long for an argument.
+              base64 <"$path" | tr -d '\n' >"$RUNNER_TEMP/contents"
+              jq -cn --arg path "$path" --rawfile contents "$RUNNER_TEMP/contents" \
+                '{additions: {path: $path, contents: $contents}}'
+            fi >>"$RUNNER_TEMP/changes"
+          done < <(git diff --cached --no-renames --name-status -z HEAD -- "${paths[@]}")
+          if [[ ! -s $RUNNER_TEMP/changes ]]; then
+            echo "The generated files are current."
+            exit 0
+          fi
+          jq -s '{additions: map(.additions // empty), deletions: map(.deletions // empty)}' \
+            "$RUNNER_TEMP/changes" >"$RUNNER_TEMP/changes.json"
+          jq -r '(.additions + .deletions)[].path' "$RUNNER_TEMP/changes.json"
+          echo "changed=true" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.collect.outputs.changed == 'true'
+        with:
+          name: upgrade-fixup
+          path: ${{ runner.temp }}/changes.json
+          retention-days: 1
+          if-no-files-found: error
+
+  commit:
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: upgrade-fixup
+          path: ${{ runner.temp }}/fixup
+      - name: Commit the files
+        env:
+          GH_TOKEN: ${{ secrets.token }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          set -euo pipefail
+          jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" --arg head "$GITHUB_SHA" --arg paths "$PATHS" '
+            ($paths | split("\n") | map(rtrimstr("/") | select(. != ""))) as $allowed
+            | def allowed:
+                . as $path
+                | (split("/") | all(. != ".." and . != "." and . != ""))
+                  and any($allowed[]; . as $dir | $path == $dir or ($path | startswith($dir + "/")));
+            if all((.additions + .deletions)[]; .path | allowed) then . else error("a path is not in the paths input") end
+            | {
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $head,
+                message: {
+                  headline: "chore: regenerate files for dependency updates",
+                  body: "Mise-Upgrade-Fixup: \($branch)"
+                },
+                fileChanges: {
+                  additions: [.additions[] | {path, contents}],
+                  deletions: [.deletions[] | {path}]
+                }
+              }}
+            }' "$RUNNER_TEMP/fixup/changes.json" >"$RUNNER_TEMP/commit.json"
+          gh api graphql --input "$RUNNER_TEMP/commit.json"

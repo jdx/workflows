@@ -6,7 +6,7 @@ Reusable GitHub Actions workflows and composite actions shared by jdx repositori
 | --- | --- |
 | `.github/workflows/draft-limit.yml` | Closes a draft pull request when its author already has another open draft |
 | `.github/workflows/link-discussions.yml` | Comments on, and closes, the discussions a merged pull request references |
-
+| `.github/workflows/upgrade-fixup.yml` | Regenerates files on the pull requests `mise upgrade --pr` opens |
 | `retry/action.yml` | Composite action that retries a command on failure or timeout (replaces `nick-fields/retry`) |
 | `gpg-import/action.yml` | Composite action that imports a GPG key and configures git signing (replaces `crazy-max/ghaction-import-gpg`) |
 
@@ -93,6 +93,15 @@ comment. It parses closing references with the same code as
 write-up when the fix works (`REPLY_REQUEST` in
 `scripts/comment-release-fixes.py`). Callers run it from the push to `main` that a
 merge makes. See the workflow's header comment for the caller setup.
+
+## upgrade-fixup
+
+`mise upgrade --pr` updates manifests and lockfiles, but not files generated
+from them, such as a CLI reference written by `usage`. `upgrade-fixup.yml` runs
+a mise task on mise's pull request branches and commits the paths it wrote,
+[marked as a fixup](https://mise.jdx.dev/dev-tools/update-automation.html#let-a-ci-job-fix-a-pull-request)
+so that mise keeps updating the branch. The task runs without the token that
+makes the commit. See the workflow's header comment for the caller setup.
 
 ## Entire checkpoints
 

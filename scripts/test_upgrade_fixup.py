@@ -1,0 +1,120 @@
+"""Runs the two scripts of upgrade-fixup.yml, one after the other as its jobs do."""
+
+import base64
+import json
+import os
+import re
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+WORKFLOW = Path(__file__).parent.parent / ".github/workflows/upgrade-fixup.yml"
+
+
+def step_script(name):
+    text = WORKFLOW.read_text()
+    match = re.search(
+        rf"^      - name: {re.escape(name)}\n.*?^        run: \|\n((?:          [^\n]*\n|\n)+)",
+        text,
+        re.M | re.S,
+    )
+    return textwrap.dedent(match.group(1))
+
+
+class UpgradeFixupTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.repo = self.tmp / "repo"
+        self.runner = self.tmp / "runner"
+        self.bin = self.tmp / "bin"
+        for path in (self.repo / "docs/cli", self.runner / "fixup", self.bin):
+            path.mkdir(parents=True)
+        # Records the request that would make the commit.
+        (self.bin / "gh").write_text('#!/bin/sh\ncp "$4" "$RUNNER_TEMP/request.json"\n')
+        (self.bin / "gh").chmod(0o755)
+        self.write("docs/cli/old.md", "old\n")
+        self.write("docs/cli/index.md", "one\n")
+        self.write("cli.kdl", "one\n")
+        self.write("README.md", "one\n")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+
+    def write(self, path, text):
+        (self.repo / path).write_text(text)
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.repo, check=True)
+
+    def run_step(self, name, paths="cli.kdl\ndocs/cli\n"):
+        env = {
+            **os.environ,
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "PATHS": paths,
+            "GIT_LITERAL_PATHSPECS": "1",
+            "RUNNER_TEMP": str(self.runner),
+            "GITHUB_OUTPUT": str(self.tmp / "output"),
+            "GITHUB_REPOSITORY": "jdx/example",
+            "GITHUB_REF_NAME": "mise/upgrade-tools",
+            "GITHUB_SHA": "abc123",
+        }
+        return subprocess.run(
+            ["bash", "-e", "-c", step_script(name)], cwd=self.repo, env=env, capture_output=True, text=True
+        )
+
+    def commit(self, changes, paths="cli.kdl\ndocs/cli\n"):
+        (self.runner / "fixup/changes.json").write_text(json.dumps(changes))
+        return self.run_step("Commit the files", paths)
+
+    def test_commits_only_the_changes_under_paths(self):
+        self.write("cli.kdl", "two\n")
+        self.write("docs/cli/new page.md", "new\n")
+        (self.repo / "docs/cli/old.md").unlink()
+        self.write("README.md", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.tmp / "output").read_text(), "changed=true\n")
+
+        result = self.commit(json.loads((self.runner / "changes.json").read_text()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        request = json.loads((self.runner / "request.json").read_text())["variables"]["input"]
+        files = request["fileChanges"]
+        self.assertEqual(
+            {a["path"]: base64.b64decode(a["contents"]).decode() for a in files["additions"]},
+            {"cli.kdl": "two\n", "docs/cli/new page.md": "new\n"},
+        )
+        self.assertEqual(files["deletions"], [{"path": "docs/cli/old.md"}])
+        self.assertEqual(request["expectedHeadOid"], "abc123")
+        self.assertEqual(request["branch"]["branchName"], "mise/upgrade-tools")
+        self.assertEqual(request["message"]["body"], "Mise-Upgrade-Fixup: mise/upgrade-tools")
+
+    def test_changes_nothing_when_files_are_current(self):
+        self.write("README.md", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.tmp / "output").exists())
+
+    def test_refuses_a_symlink(self):
+        (self.repo / "cli.kdl").unlink()
+        (self.repo / "cli.kdl").symlink_to("/etc/hostname")
+        result = self.run_step("Collect the changed files")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli.kdl is not a regular file", result.stderr)
+
+    def test_fails_on_a_path_that_does_not_exist(self):
+        self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
+
+    def test_refuses_to_commit_other_paths(self):
+        for path in (".github/workflows/ci.yml", "docs/client.md", "docs/cli/../../README.md", "cli.kdl.bak"):
+            with self.subTest(path):
+                result = self.commit({"additions": [], "deletions": [{"path": path}]})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.runner / "request.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
