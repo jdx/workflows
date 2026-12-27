@@ -43,6 +43,7 @@ class UpgradeFixupTest(unittest.TestCase):
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+        self.sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
 
     def write(self, path, text):
         (self.repo / path).write_text(text)
@@ -60,7 +61,7 @@ class UpgradeFixupTest(unittest.TestCase):
             "GITHUB_OUTPUT": str(self.tmp / "output"),
             "GITHUB_REPOSITORY": "jdx/example",
             "GITHUB_REF_NAME": "mise/upgrade-tools",
-            "GITHUB_SHA": "abc123",
+            "GITHUB_SHA": self.sha,
         }
         return subprocess.run(
             ["bash", "-e", "-c", step_script(name)], cwd=self.repo, env=env, capture_output=True, text=True
@@ -88,7 +89,7 @@ class UpgradeFixupTest(unittest.TestCase):
             {"cli.kdl": "two\n", "docs/cli/new page.md": "new\n"},
         )
         self.assertEqual(files["deletions"], [{"path": "docs/cli/old.md"}])
-        self.assertEqual(request["expectedHeadOid"], "abc123")
+        self.assertEqual(request["expectedHeadOid"], self.sha)
         self.assertEqual(request["branch"]["branchName"], "mise/upgrade-tools")
         self.assertEqual(request["message"]["body"], "Mise-Upgrade-Fixup: mise/upgrade-tools")
 
@@ -108,15 +109,41 @@ class UpgradeFixupTest(unittest.TestCase):
     def test_fails_on_a_path_that_does_not_exist(self):
         self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
 
-    def test_accepts_a_path_with_a_leading_dot(self):
-        paths = "./docs/cli/\n./cli.kdl\n"
+    def test_accepts_other_spellings_of_a_path(self):
         self.write("cli.kdl", "two\n")
         self.write("docs/cli/index.md", "two\n")
-        self.assertEqual(self.run_step("Collect the changed files", paths).returncode, 0)
-        result = self.commit(json.loads((self.runner / "changes.json").read_text()), paths)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        files = json.loads((self.runner / "request.json").read_text())["variables"]["input"]["fileChanges"]
-        self.assertEqual([a["path"] for a in files["additions"]], ["cli.kdl", "docs/cli/index.md"])
+        for paths in ("./docs/cli/\n./cli.kdl\n", "docs//cli//\n\ncli.kdl", "docs/./cli\n././cli.kdl\n"):
+            with self.subTest(paths):
+                result = self.run_step("Collect the changed files", paths)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                result = self.commit(json.loads((self.runner / "changes.json").read_text()), paths)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                files = json.loads((self.runner / "request.json").read_text())["variables"]["input"]["fileChanges"]
+                self.assertEqual([a["path"] for a in files["additions"]], ["cli.kdl", "docs/cli/index.md"])
+
+    def test_refuses_the_whole_repository(self):
+        for paths in (".\n", "./\n", "cli.kdl\n.//\n"):
+            with self.subTest(paths):
+                result = self.run_step("Collect the changed files", paths)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("whole repository", result.stderr)
+
+    def test_refuses_modes_the_api_cannot_commit(self):
+        self.write("docs/cli/new.sh", "new\n")
+        for path in ("docs/cli/new.sh", "docs/cli/index.md"):
+            with self.subTest(path):
+                (self.repo / path).chmod(0o755)
+                result = self.run_step("Collect the changed files")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{path} is not a regular file, or its mode", result.stderr)
+                (self.repo / path).chmod(0o644)
+
+    def test_compares_with_the_pushed_commit(self):
+        self.write("cli.kdl", "two\n")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "by the task")
+        self.assertEqual(self.run_step("Collect the changed files").returncode, 0)
+        changes = json.loads((self.runner / "changes.json").read_text())
+        self.assertEqual([a["path"] for a in changes["additions"]], ["cli.kdl"])
 
     def test_refuses_to_commit_other_paths(self):
         for path in (".github/workflows/ci.yml", "docs/client.md", "docs/cli/../../README.md", "cli.kdl.bak"):

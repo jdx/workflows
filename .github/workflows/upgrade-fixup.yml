@@ -19,7 +19,8 @@ name: upgrade-fixup
 #
 #   on:
 #     push:
-#       branches: ['mise/upgrade-**']
+#       # The first is the branch of `mise upgrade --pr` without groups.
+#       branches: [mise/upgrade, 'mise/upgrade-**']
 #
 #   permissions: {}
 #
@@ -41,6 +42,9 @@ name: upgrade-fixup
 #       secrets:
 #         token: ${{ secrets.RELEASE_PLZ_TOKEN }}
 #
+# Call it once per repository. Two calls for one push cancel each other, so give
+# several generators one task that runs them all.
+#
 # The token needs write access to contents. It can't be the workflow's own
 # token, because a commit made with that starts no CI.
 #
@@ -52,7 +56,7 @@ on:
   workflow_call:
     inputs:
       task: { required: true, type: string, description: 'mise task that regenerates the files' }
-      paths: { required: true, type: string, description: 'Files and directories to commit, one per line' }
+      paths: { required: true, type: string, description: 'Files and directories to commit, one per line. Not the whole repository' }
       install_args: { required: false, type: string, default: '', description: 'Tools to install, all by default' }
     secrets:
       token: { required: true, description: 'Commits the files, so that CI runs on the commit' }
@@ -103,17 +107,25 @@ jobs:
           set -euo pipefail
           paths=()
           while IFS= read -r path; do
-            [[ -z $path ]] || paths+=("$path")
+            [[ -n $path ]] || continue
+            if [[ $path =~ ^[./]+$ ]]; then
+              echo "::error::paths can't include the whole repository" >&2
+              exit 1
+            fi
+            paths+=("$path")
           done <<<"$PATHS"
           git add -A -- "${paths[@]}"
           : >"$RUNNER_TEMP/changes"
+          # Against the pushed commit, because the task can make commits.
           while IFS= read -r -d '' change && IFS= read -r -d '' path; do
-            if [[ $change == D ]]; then
+            read -r old_mode new_mode _ _ status <<<"${change#:}"
+            if [[ $status == D ]]; then
               jq -cn --arg path "$path" '{deletions: {path: $path}}'
             else
-              # Reading a symlink would commit the contents of its target.
-              if [[ ! -f $path || -L $path ]]; then
-                echo "::error::$path is not a regular file" >&2
+              # GitHub's API takes a path and contents, so it can't commit a
+              # symlink, an executable or a change of mode.
+              if [[ $new_mode != 100644 || $old_mode != @(000000|100644) ]]; then
+                echo "::error::$path is not a regular file, or its mode is not 644" >&2
                 exit 1
               fi
               # Through a file: the contents can be too long for an argument.
@@ -121,7 +133,7 @@ jobs:
               jq -cn --arg path "$path" --rawfile contents "$RUNNER_TEMP/contents" \
                 '{additions: {path: $path, contents: $contents}}'
             fi >>"$RUNNER_TEMP/changes"
-          done < <(git diff --cached --no-renames --name-status -z HEAD -- "${paths[@]}")
+          done < <(git diff --cached --no-renames --raw --no-abbrev -z "$GITHUB_SHA" -- "${paths[@]}")
           if [[ ! -s $RUNNER_TEMP/changes ]]; then
             echo "The generated files are current."
             exit 0
@@ -156,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" --arg head "$GITHUB_SHA" --arg paths "$PATHS" '
-            ($paths | split("\n") | map(sub("^(\\./)+"; "") | rtrimstr("/") | select(. != ""))) as $allowed
+            ($paths | split("\n") | map(split("/") | map(select(. != "" and . != ".")) | join("/") | select(. != ""))) as $allowed
             | def allowed:
                 . as $path
                 | (split("/") | all(. != ".." and . != "." and . != ""))
