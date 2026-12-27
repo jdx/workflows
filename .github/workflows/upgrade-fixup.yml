@@ -109,8 +109,8 @@ jobs:
           paths=()
           while IFS= read -r path; do
             [[ -n $path ]] || continue
-            if [[ $path =~ ^[./]+$ || /$path/ == */../* ]]; then
-              echo "::error::paths can't include the whole repository or .." >&2
+            if [[ $path =~ ^[./]+$ || $path == /* || /$path/ == */../* ]]; then
+              echo "::error::paths can't include the whole repository, .. or an absolute path" >&2
               exit 1
             fi
             paths+=("$path")
@@ -138,7 +138,7 @@ jobs:
                 exit 1
               fi
               # Its contents would be the pointer, without the object it names.
-              if [[ $(git check-attr filter -- "$path") == *': filter: lfs' ]]; then
+              if [[ $(git check-attr --cached filter -- "$path") == *': filter: lfs' ]]; then
                 echo "::error::$path is in Git LFS" >&2
                 exit 1
               fi

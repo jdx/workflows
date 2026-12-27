@@ -54,6 +54,10 @@ class UpgradeFixupTest(unittest.TestCase):
         subprocess.run(["git", *args], cwd=self.repo, check=True)
 
     def run_step(self, name, paths="cli.kdl\ndocs/cli\n"):
+        # Nothing may pass on what an earlier run in the same test wrote.
+        for output in ("changes.json", "request.json"):
+            if name == "Collect the changed files" or output == "request.json":
+                (self.runner / output).unlink(missing_ok=True)
         env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -128,6 +132,17 @@ class UpgradeFixupTest(unittest.TestCase):
                 changes = json.loads((self.runner / "changes.json").read_text())
                 self.assertEqual([a["path"] for a in changes["additions"]], ["cli.kdl"])
 
+    def test_uses_the_lfs_rules_of_the_commit(self):
+        self.write(".gitattributes", "cli.kdl filter=lfs\n")
+        self.git("add", ".gitattributes")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "lfs")
+        self.sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
+        self.write(".gitattributes", "")
+        self.write("cli.kdl", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli.kdl is in Git LFS", result.stderr)
+
     def test_refuses_lfs_files(self):
         (self.repo / ".git/info/attributes").write_text("cli.kdl filter=lfs\n")
         self.write("cli.kdl", "two\n")
@@ -151,7 +166,7 @@ class UpgradeFixupTest(unittest.TestCase):
                 self.assertEqual([a["path"] for a in files["additions"]], ["cli.kdl", "docs/cli/index.md"])
 
     def test_refuses_the_whole_repository(self):
-        for paths in (".\n", "./\n", "cli.kdl\n.//\n", "docs/..\n", "docs/../docs/cli\n"):
+        for paths in (f"{self.repo}\n", ".\n", "./\n", "cli.kdl\n.//\n", "docs/..\n", "docs/../docs/cli\n"):
             with self.subTest(paths):
                 result = self.run_step("Collect the changed files", paths)
                 self.assertNotEqual(result.returncode, 0)
