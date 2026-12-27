@@ -156,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" --arg head "$GITHUB_SHA" --arg paths "$PATHS" '
-            ($paths | split("\n") | map(rtrimstr("/") | select(. != ""))) as $allowed
+            ($paths | split("\n") | map(sub("^(\\./)+"; "") | rtrimstr("/") | select(. != ""))) as $allowed
             | def allowed:
                 . as $path
                 | (split("/") | all(. != ".." and . != "." and . != ""))

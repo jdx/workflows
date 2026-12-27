@@ -108,6 +108,16 @@ class UpgradeFixupTest(unittest.TestCase):
     def test_fails_on_a_path_that_does_not_exist(self):
         self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
 
+    def test_accepts_a_path_with_a_leading_dot(self):
+        paths = "./docs/cli/\n./cli.kdl\n"
+        self.write("cli.kdl", "two\n")
+        self.write("docs/cli/index.md", "two\n")
+        self.assertEqual(self.run_step("Collect the changed files", paths).returncode, 0)
+        result = self.commit(json.loads((self.runner / "changes.json").read_text()), paths)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = json.loads((self.runner / "request.json").read_text())["variables"]["input"]["fileChanges"]
+        self.assertEqual([a["path"] for a in files["additions"]], ["cli.kdl", "docs/cli/index.md"])
+
     def test_refuses_to_commit_other_paths(self):
         for path in (".github/workflows/ci.yml", "docs/client.md", "docs/cli/../../README.md", "cli.kdl.bak"):
             with self.subTest(path):
