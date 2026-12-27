@@ -1,6 +1,21 @@
 # Changelog
 
 ---
+## [1.5.0](https://github.com/jdx/workflows/compare/v1.4.0..v1.5.0) - 2026-12-27
+
+### 🚀 Features
+
+- add upgrade-fixup to regenerate files on mise's update pull requests (#54) by [@jdx](https://github.com/jdx) in [#54](https://github.com/jdx/workflows/pull/54)
+
+### 📚 Documentation
+
+- tell agents to end fix replies with a 👍 request (#48) by [@jdx](https://github.com/jdx) in [#48](https://github.com/jdx/workflows/pull/48)
+
+### ⚙️ Miscellaneous Tasks
+
+- restore the release label when updating a release PR (#50) by [@jdx](https://github.com/jdx) in [#50](https://github.com/jdx/workflows/pull/50)
+
+---
 ## [1.4.0](https://github.com/jdx/workflows/compare/v1.3.2..v1.4.0) - 2026-12-23
 
 ### 🚀 Features
