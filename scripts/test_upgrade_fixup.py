@@ -143,6 +143,13 @@ class UpgradeFixupTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cli.kdl is in Git LFS", result.stderr)
 
+    def test_uses_the_lfs_rules_of_the_working_tree(self):
+        self.write(".gitattributes", "cli.kdl filter=lfs\n")
+        self.write("cli.kdl", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli.kdl is in Git LFS", result.stderr)
+
     def test_refuses_lfs_files(self):
         (self.repo / ".git/info/attributes").write_text("cli.kdl filter=lfs\n")
         self.write("cli.kdl", "two\n")

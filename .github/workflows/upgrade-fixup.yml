@@ -138,7 +138,10 @@ jobs:
                 exit 1
               fi
               # Its contents would be the pointer, without the object it names.
-              if [[ $(git check-attr --cached filter -- "$path") == *': filter: lfs' ]]; then
+              # Adding it used the attributes of the working tree, and the commit
+              # has those of the index.
+              if { git check-attr filter -- "$path"; git check-attr --cached filter -- "$path"; } |
+                grep ': filter: lfs$' >/dev/null; then
                 echo "::error::$path is in Git LFS" >&2
                 exit 1
               fi
