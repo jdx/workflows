@@ -23,6 +23,11 @@ name: upgrade-fixup
 #
 #   permissions: {}
 #
+#   concurrency:
+#     # false, so that the commit this makes doesn't cancel the run that made it.
+#     group: ${{ github.workflow }}-caller-${{ github.ref }}
+#     cancel-in-progress: false
+#
 #   jobs:
 #     upgrade-fixup:
 #       permissions:
