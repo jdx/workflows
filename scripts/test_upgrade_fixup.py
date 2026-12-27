@@ -108,16 +108,32 @@ class UpgradeFixupTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cli.kdl is a symlink", result.stderr)
 
-    def test_never_reads_the_target_of_a_hidden_symlink(self):
+    def test_refuses_a_symlink_hidden_from_git(self):
         self.write("cli.kdl", "two\n")
         self.git("add", "cli.kdl")
         self.git("update-index", "--assume-unchanged", "cli.kdl")
         (self.repo / "cli.kdl").unlink()
         (self.repo / "cli.kdl").symlink_to("/etc/hostname")
-        self.run_step("Collect the changed files")
-        if (self.runner / "changes.json").exists():
-            contents = json.loads((self.runner / "changes.json").read_text())["additions"][0]["contents"]
-            self.assertEqual(base64.b64decode(contents), b"two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli.kdl is a symlink", result.stderr)
+        self.assertFalse((self.runner / "changes.json").exists())
+
+    def test_notices_files_hidden_from_git(self):
+        for flag in ("--assume-unchanged", "--skip-worktree"):
+            with self.subTest(flag):
+                self.git("update-index", flag, "cli.kdl")
+                self.write("cli.kdl", f"{flag}\n")
+                self.assertEqual(self.run_step("Collect the changed files").returncode, 0)
+                changes = json.loads((self.runner / "changes.json").read_text())
+                self.assertEqual([a["path"] for a in changes["additions"]], ["cli.kdl"])
+
+    def test_refuses_lfs_files(self):
+        (self.repo / ".git/info/attributes").write_text("cli.kdl filter=lfs\n")
+        self.write("cli.kdl", "two\n")
+        result = self.run_step("Collect the changed files")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli.kdl is in Git LFS", result.stderr)
 
     def test_fails_on_a_path_that_does_not_exist(self):
         self.assertNotEqual(self.run_step("Collect the changed files", "missing\n").returncode, 0)
@@ -135,7 +151,7 @@ class UpgradeFixupTest(unittest.TestCase):
                 self.assertEqual([a["path"] for a in files["additions"]], ["cli.kdl", "docs/cli/index.md"])
 
     def test_refuses_the_whole_repository(self):
-        for paths in (".\n", "./\n", "cli.kdl\n.//\n"):
+        for paths in (".\n", "./\n", "cli.kdl\n.//\n", "docs/..\n", "docs/../docs/cli\n"):
             with self.subTest(paths):
                 result = self.run_step("Collect the changed files", paths)
                 self.assertNotEqual(result.returncode, 0)
@@ -152,11 +168,19 @@ class UpgradeFixupTest(unittest.TestCase):
                 (self.repo / path).chmod(0o644)
 
     def test_updates_an_existing_executable(self):
-        self.write("docs/cli/run.sh", "two\n")
-        result = self.run_step("Collect the changed files")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        changes = json.loads((self.runner / "changes.json").read_text())
-        self.assertEqual([a["path"] for a in changes["additions"]], ["docs/cli/run.sh"])
+        # 644 is what a task leaves when it replaces the file with a new one.
+        for mode in (0o755, 0o644):
+            with self.subTest(oct(mode)):
+                self.write("docs/cli/run.sh", "two\n")
+                (self.repo / "docs/cli/run.sh").chmod(mode)
+                result = self.run_step("Collect the changed files")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                changes = json.loads((self.runner / "changes.json").read_text())
+                self.assertEqual([a["path"] for a in changes["additions"]], ["docs/cli/run.sh"])
+
+    def test_refuses_only_a_change_of_mode(self):
+        (self.repo / "docs/cli/run.sh").chmod(0o644)
+        self.assertNotEqual(self.run_step("Collect the changed files").returncode, 0)
 
     def test_notices_modes_when_git_is_set_to_ignore_them(self):
         self.git("config", "core.filemode", "false")

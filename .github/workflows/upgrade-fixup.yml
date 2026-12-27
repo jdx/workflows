@@ -109,8 +109,8 @@ jobs:
           paths=()
           while IFS= read -r path; do
             [[ -n $path ]] || continue
-            if [[ $path =~ ^[./]+$ ]]; then
-              echo "::error::paths can't include the whole repository" >&2
+            if [[ $path =~ ^[./]+$ || /$path/ == */../* ]]; then
+              echo "::error::paths can't include the whole repository or .." >&2
               exit 1
             fi
             paths+=("$path")
@@ -119,20 +119,27 @@ jobs:
             echo "::error::the paths input is empty" >&2
             exit 1
           fi
-          # From the pushed commit, because the task can stage and commit files.
-          git reset -q "$GITHUB_SHA"
+          # A new index of the pushed commit, because the task can commit files
+          # and change the usual index.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git read-tree "$GITHUB_SHA"
           git -c core.filemode=true add -A -- "${paths[@]}"
           : >"$RUNNER_TEMP/changes"
           while IFS= read -r -d '' change && IFS= read -r -d '' path; do
-            read -r old_mode new_mode _ blob status <<<"${change#:}"
+            read -r old_mode new_mode old_blob blob status <<<"${change#:}"
             if [[ $status == D ]]; then
               jq -cn --arg path "$path" '{deletions: {path: $path}}'
             else
               # GitHub's API takes a path and contents. It keeps the mode of a
               # file that exists and gives a new one 644, so it can't commit a
-              # symlink, a new executable or a change of mode.
-              if [[ $old_mode-$new_mode != @(000000-100644|100644-100644|100755-100755) ]]; then
+              # symlink, a new executable or only a change of mode.
+              if [[ $old_mode-$new_mode != @(000000-100644|100644-100644|100755-100755|100755-100644) || $old_blob == "$blob" ]]; then
                 echo "::error::$path is a symlink, a new executable or a change of mode" >&2
+                exit 1
+              fi
+              # Its contents would be the pointer, without the object it names.
+              if [[ $(git check-attr filter -- "$path") == *': filter: lfs' ]]; then
+                echo "::error::$path is in Git LFS" >&2
                 exit 1
               fi
               # Through a file: the contents can be too long for an argument.
