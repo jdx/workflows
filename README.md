@@ -116,10 +116,11 @@ what still applies. Groups that only the repository has are matched first; a gro
 that the shared file has too keeps its place there:
 
 ```toml
-min_version = "2026.12.22"
+min_version = "2026.12.23"
 
 [upgrade_prs]
 extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
+schedule = "tuesday"
 
 # Waits for review, and the shared `tools` group leaves it alone.
 [upgrade_prs.groups.communique]
@@ -132,9 +133,14 @@ exclude_tools = ["communique"]
 ```
 
 Groups for things a repository does not have, such as `cargo` without a
-`Cargo.lock`, do nothing there. mise older than 2026.12.22 rejects a `mise.toml`
-with `extends`, hence `min_version`, and the workflow that runs
-`mise upgrade --pr` needs that version too.
+`Cargo.lock`, do nothing there. mise older than 2026.12.23 rejects the shared
+rules, hence `min_version`, and the workflow that runs `mise upgrade --pr` needs
+that version too.
+
+`schedule` is the day of the repository's regular updates. Have the workflow run
+every day: on the other days it updates `cargo-jdx`, and opens a pull request for
+other packages only to fix a known vulnerability. Spread the days, so that not every
+repository updates at once.
 
 A key in a shared group beats a top-level key of the repository, so
 `minimum_release_age = "30d"` at the top does not reach `cargo-jdx`, which sets
