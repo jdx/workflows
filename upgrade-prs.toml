@@ -6,6 +6,9 @@
 # Use only keys that the mise release those workflows install knows. mise stops
 # every update run on a key it does not know.
 #
+# Each repository sets its own top-level `schedule`, a day for its regular updates,
+# and runs its workflow daily. On the other days groups take only security fixes.
+#
 # automerge has GitHub merge a pull request once the checks its repository
 # requires pass. Breaking updates of packages wait for review: `breaking =
 # "separate"` gives each one its own pull request, which automerge leaves alone.
@@ -19,13 +22,15 @@ automerge = true
 tools = ["*"]
 bump = true
 
-# Crates jdx releases need no waiting period. Matched before the other crates.
+# Crates jdx releases need no waiting period and update every day, whatever the
+# repository's schedule. Matched before the other crates.
 [upgrade_prs.groups.cargo-jdx]
 cargo = ["*"]
 source_urls = ["https://github.com/jdx/*"]
 bump = true
 breaking = "separate"
 minimum_release_age = "0s"
+schedule = "daily"
 
 [upgrade_prs.groups.cargo]
 cargo = ["*"]
