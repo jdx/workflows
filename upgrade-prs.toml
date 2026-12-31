@@ -1,0 +1,54 @@
+# The rules for dependency update pull requests that jdx's repositories share.
+# A repository takes them with `extends` in its mise.toml, and mise reads this
+# file from main on each `mise upgrade --pr` run, so a change here reaches all of
+# them at once. See "Shared update rules" in README.md.
+#
+# Use only keys that the mise release those workflows install knows. mise stops
+# every update run on a key it does not know.
+#
+# automerge has GitHub merge a pull request once the checks its repository
+# requires pass. Breaking updates of packages wait for review: `breaking =
+# "separate"` gives each one its own pull request, which automerge leaves alone.
+# Every group with `bump` needs it, except `tools`, where mise cannot tell which
+# updates are breaking.
+[upgrade_prs]
+minimum_release_age = "7d"
+automerge = true
+
+[upgrade_prs.groups.tools]
+tools = ["*"]
+bump = true
+
+# Crates jdx releases need no waiting period. Matched before the other crates.
+[upgrade_prs.groups.cargo-jdx]
+cargo = ["*"]
+source_urls = ["https://github.com/jdx/*"]
+bump = true
+breaking = "separate"
+minimum_release_age = "0s"
+
+[upgrade_prs.groups.cargo]
+cargo = ["*"]
+bump = true
+breaking = "separate"
+
+[upgrade_prs.groups.npm]
+npm = ["*"]
+bump = true
+breaking = "separate"
+
+[upgrade_prs.groups.docs]
+dir = "docs"
+npm = ["*"]
+bump = true
+breaking = "separate"
+
+# Refreshes the digests. Moving to another tag stays a manual change.
+[upgrade_prs.groups.docker]
+docker = ["*"]
+
+[upgrade_prs.groups.github-actions]
+github-actions = ["*"]
+age_exclude = ["jdx/workflows"]
+bump = true
+breaking = "separate"
