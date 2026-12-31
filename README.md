@@ -34,9 +34,11 @@ pull request tags `vX.Y.Z`, moves `v1`, and creates the GitHub release.
 `auto-merge-release.yml` merges the pull request each day once the previous
 release is a week old.
 
-The release workflows need two repository secrets: `RELEASE_PLZ_GITHUB_TOKEN`
-(a PAT, so the release PR runs CI and its merge starts `release.yml`) and
-`ANTHROPIC_API_KEY` (for communique's release notes).
+The release workflows need the repository secret `RELEASE_PLZ_GITHUB_TOKEN`
+(a PAT, so the release PR runs CI and its merge starts `release.yml`) and the
+repository variables `ANTHROPIC_FEDERATION_RULE_ID` and
+`ANTHROPIC_ORGANIZATION_ID`, which sign communique in to Claude through GitHub
+OIDC for the release notes.
 
 ## retry
 
