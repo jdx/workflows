@@ -47,11 +47,8 @@ breaking = "separate"
 [upgrade_prs.groups.docker]
 docker = ["*"]
 
-# jdx/facteur has no release tags, and one action pinned to a commit without a
-# tag stops the whole group. Drop it here once facteur has releases.
 [upgrade_prs.groups.github-actions]
 github-actions = ["*"]
 age_exclude = ["jdx/workflows"]
-exclude_packages = ["jdx/facteur/.github/workflows/workflow-failed.yml"]
 bump = true
 breaking = "separate"
