@@ -1,6 +1,25 @@
 # Changelog
 
 ---
+## [1.6.0](https://github.com/jdx/workflows/compare/v1.5.0..v1.6.0) - 2026-12-31
+
+### 🚀 Features
+
+- **(upgrade-prs)** update the crates jdx releases every day (#60) by [@jdx](https://github.com/jdx) in [#60](https://github.com/jdx/workflows/pull/60)
+- add shared rules for mise's update pull requests (#58) by [@jdx](https://github.com/jdx) in [#58](https://github.com/jdx/workflows/pull/58)
+
+### 🐛 Bug Fixes
+
+- **(upgrade-fixup)** install the mise version that the repository requires (#61) by [@jdx](https://github.com/jdx) in [#61](https://github.com/jdx/workflows/pull/61)
+- **(upgrade-prs)** update jdx/facteur again (#59) by [@jdx](https://github.com/jdx) in [#59](https://github.com/jdx/workflows/pull/59)
+
+### ⚙️ Miscellaneous Tasks
+
+- **(agents)** make .claude/skills a link to .agents/skills (#57) by [@jdx](https://github.com/jdx) in [#57](https://github.com/jdx/workflows/pull/57)
+- **(release)** sign in to Claude without a stored API key (#55) by [@jdx](https://github.com/jdx) in [#55](https://github.com/jdx/workflows/pull/55)
+- remove Entire's Brain from the agent setup (#62) by [@jdx](https://github.com/jdx) in [#62](https://github.com/jdx/workflows/pull/62)
+
+---
 ## [1.5.0](https://github.com/jdx/workflows/compare/v1.4.0..v1.5.0) - 2026-12-27
 
 ### 🚀 Features
