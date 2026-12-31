@@ -9,6 +9,7 @@ Reusable GitHub Actions workflows and composite actions shared by jdx repositori
 | `.github/workflows/upgrade-fixup.yml` | Regenerates files on the pull requests `mise upgrade --pr` opens |
 | `retry/action.yml` | Composite action that retries a command on failure or timeout (replaces `nick-fields/retry`) |
 | `gpg-import/action.yml` | Composite action that imports a GPG key and configures git signing (replaces `crazy-max/ghaction-import-gpg`) |
+| `upgrade-prs.toml` | Shared rules for the update pull requests `mise upgrade --pr` opens |
 
 Each workflow's header comment shows the caller setup.
 
@@ -104,6 +105,48 @@ a mise task on mise's pull request branches and commits the paths it wrote,
 [marked as a fixup](https://mise.jdx.dev/dev-tools/update-automation.html#let-a-ci-job-fix-a-pull-request)
 so that mise keeps updating the branch. The task runs without the token that
 makes the commit. See the workflow's header comment for the caller setup.
+
+## Shared update rules
+
+`upgrade-prs.toml` holds the `[upgrade_prs]` groups that jdx's repositories
+share. A repository takes them with
+[`extends`](https://mise.jdx.dev/dev-tools/update-groups.html#extends) and adds
+only what differs. Its own keys win, and a list replaces the shared one, so repeat
+what still applies. Groups that only the repository has are matched first; a group
+that the shared file has too keeps its place there:
+
+```toml
+min_version = "2026.12.22"
+
+[upgrade_prs]
+extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
+
+# Waits for review, and the shared `tools` group leaves it alone.
+[upgrade_prs.groups.communique]
+tools = ["communique"]
+bump = true
+automerge = false
+
+[upgrade_prs.groups.tools]
+exclude_tools = ["communique"]
+```
+
+Groups for things a repository does not have, such as `cargo` without a
+`Cargo.lock`, do nothing there. mise older than 2026.12.22 rejects a `mise.toml`
+with `extends`, hence `min_version`, and the workflow that runs
+`mise upgrade --pr` needs that version too.
+
+A key in a shared group beats a top-level key of the repository, so
+`minimum_release_age = "30d"` at the top does not reach `cargo-jdx`, which sets
+its own. Set the key in `[upgrade_prs.groups.cargo-jdx]` for that. A
+top-level `automerge = false` is different: it applies to the shared groups too,
+unless the repository turns it on again in a group. mise's docs, linked above,
+have the full rules.
+
+The file is not part of a release: every run reads it from `main`, so a merged
+change reaches all repositories at once, including what merges without review.
+Preview a change in a repository before merging it, by adding `?ref=<branch>` to
+its `extends` and running `mise upgrade --pr --dry-run`.
 
 ## Entire checkpoints
 
