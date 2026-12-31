@@ -52,6 +52,6 @@ docker = ["*"]
 [upgrade_prs.groups.github-actions]
 github-actions = ["*"]
 age_exclude = ["jdx/workflows"]
-exclude_packages = ["jdx/facteur"]
+exclude_packages = ["jdx/facteur/.github/workflows/workflow-failed.yml"]
 bump = true
 breaking = "separate"
