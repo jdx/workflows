@@ -138,8 +138,10 @@ with `extends`, hence `min_version`, and the workflow that runs
 
 A key in a shared group beats a top-level key of the repository, so
 `minimum_release_age = "30d"` at the top does not reach `cargo-jdx`, which sets
-its own. Set the key in `[upgrade_prs.groups.cargo-jdx]` for that. Only a
-top-level `automerge = false` applies to every shared group.
+its own. Set the key in `[upgrade_prs.groups.cargo-jdx]` for that. A
+top-level `automerge = false` is different: it applies to the shared groups too,
+unless the repository turns it on again in a group. mise's docs, linked above,
+have the full rules.
 
 The file is not part of a release: every run reads it from `main`, so a merged
 change reaches all repositories at once, including what merges without review.
