@@ -111,8 +111,9 @@ makes the commit. See the workflow's header comment for the caller setup.
 `upgrade-prs.toml` holds the `[upgrade_prs]` groups that jdx's repositories
 share. A repository takes them with
 [`extends`](https://mise.jdx.dev/dev-tools/update-groups.html#extends) and adds
-only what differs. Its own keys win, and its own groups are matched first. A list
-replaces the shared one, so repeat what still applies:
+only what differs. Its own keys win, and a list replaces the shared one, so repeat
+what still applies. Groups that only the repository has are matched first; a group
+that the shared file has too keeps its place there:
 
 ```toml
 min_version = "2026.12.22"
@@ -123,6 +124,7 @@ extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
 # Waits for review, and the shared `tools` group leaves it alone.
 [upgrade_prs.groups.communique]
 tools = ["communique"]
+bump = true
 automerge = false
 
 [upgrade_prs.groups.tools]
