@@ -14,15 +14,15 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/release-plz.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
+        - 'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59'
     '.github/workflows/release.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
+        - 'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59'
     '.github/workflows/upgrade-fixup.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
+        - 'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59'
 dependencies:
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
         ref: 'v7.0.1'
@@ -39,8 +39,8 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01':
-        ref: 'v5.6.2'
-        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
+    'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59':
+        ref: 'v5.9.0'
+        commit: 'sha1-186c1e6956aee58542de6e7351b962c1cfdb5f59'
         owner_id: 216188
         repo_id: 738284564
