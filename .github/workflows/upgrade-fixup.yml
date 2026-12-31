@@ -87,8 +87,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
         with:
+          # Or newer, if min_version in the repository's mise.toml says so.
           min_version: 2026.12.0
           install_args: ${{ inputs.install_args }}
           cache: false
