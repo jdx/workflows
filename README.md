@@ -111,7 +111,8 @@ makes the commit. See the workflow's header comment for the caller setup.
 `upgrade-prs.toml` holds the `[upgrade_prs]` groups that jdx's repositories
 share. A repository takes them with
 [`extends`](https://mise.jdx.dev/dev-tools/update-groups.html#extends) and adds
-only what differs. Its own keys win, and its own groups are matched first:
+only what differs. Its own keys win, and its own groups are matched first. A list
+replaces the shared one, so repeat what still applies:
 
 ```toml
 min_version = "2026.12.22"
