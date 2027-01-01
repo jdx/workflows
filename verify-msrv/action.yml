@@ -1,0 +1,17 @@
+name: Verify MSRV evidence
+description: Check a trusted hk squash against the PR run and the preceding full main run
+outputs:
+  verified:
+    description: The current main SHA only when the PR MSRV result can be reused
+    value: ${{ steps.verify.outputs.verified }}
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTION_DIR: ${{ github.action_path }}
+        REF_PROTECTED: ${{ github.ref_protected }}
+        TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+      run: timeout 60s python3 -I "$ACTION_DIR/../scripts/verify_msrv.py"

@@ -227,3 +227,29 @@ checkout these workflow revisions use. This is retrospective evidence. It does
 not attest the workspace, establish approval or prove the push event's before
 SHA. Never wire this report into final. A live gate needs independent evidence
 of those facts, protection against reruns during verification and full controls.
+
+## Live MSRV pilot
+
+Only hk can use `verify-msrv`. Pin the composite action to a reviewed commit
+in the classification job. It needs read access to actions, contents and pull
+requests. Run it only on protected main pushes with a one-minute timeout and
+`continue-on-error: true`. Accept its output only on step success, only when
+`verified` equals the current SHA, and only on the original attempt. Otherwise
+run MSRV. Never pass that decision into a release call.
+
+The action reads GitHub metadata without checking out code. It checks a
+single GitHub-signed squash merged by the owner, rejecting requested changes
+and ambiguous reviews. This uses hk's owner merge policy. It grants no
+approval and cannot serve as a separate reviewer or passkey check.
+
+The pinned MSRV workflow must verify its clean checkout against GITHUB_SHA
+and include it in the verification step name. Both workflow blobs, the
+Actions lock and the reviewed policy must agree across the push. A complete
+trusted PR run must match the synthetic merge and job manifest. The previous
+main push must have passed MSRV in full within a week, so consecutive skips
+cannot qualify. A fresh query checks the PR attempt and main tip before the
+decision. Later reruns cannot revoke an already made decision.
+
+The job summary estimates net seconds using that preceding control. Replay
+full controls with the observer above to detect disagreements. An intentionally
+skipped job has no control measurement. Remove the caller input to disable reuse.
