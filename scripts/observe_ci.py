@@ -54,16 +54,9 @@ def verify_run(run, repo, event, ref):
     return sha
 
 
-def observe(policy, run_id, read=api):
+def trusted_pr(get, policy, sha, workflow_id, created_at):
+    """Return evidence for a squash. Live callers must also verify push and control."""
     repo = policy["repository"]
-    require(repo in ("jdx/hk", "jdx/fnox"), "outside pilot")
-
-    def get(path):
-        return read(f"repos/{repo}/{path}")
-
-    main = get(f"actions/runs/{run_id}")
-    sha = verify_run(main, repo, "push", "refs/heads/main")
-    require(main["head_sha"] == sha and main["head_branch"] == "main", "main")
     (pr,) = get(f"commits/{sha}/pulls?per_page=2")
     head = pr["head"]["sha"]
     require(
@@ -82,7 +75,7 @@ def observe(policy, run_id, read=api):
     )
     merged = timestamp(pr["merged_at"])
     require(
-        timedelta() <= timestamp(main["created_at"]) - merged <= timedelta(minutes=5),
+        timedelta() <= timestamp(created_at) - merged <= timedelta(minutes=5),
         "late push",
     )
     runs = get(
@@ -92,7 +85,7 @@ def observe(policy, run_id, read=api):
     (run,) = runs["workflow_runs"]
     tested = verify_run(run, repo, "pull_request", f"refs/pull/{pr['number']}/merge")
     require(
-        run["workflow_id"] == main["workflow_id"]
+        run["workflow_id"] == workflow_id
         and run["head_sha"] == head
         and run["conclusion"] == "success"
         and merged - timedelta(hours=24)
@@ -119,22 +112,50 @@ def observe(policy, run_id, read=api):
     expected = dict.fromkeys(policy["required"], "success")
     expected.update(dict.fromkeys(policy["skipped"], "skipped"))
     require({k: v["conclusion"] for k, v in before.items()} == expected, "coverage")
+    return run, before, detail, pushed
+
+
+def observe(policy, run_id, read=api):
+    repo = policy["repository"]
+    require(repo in ("jdx/hk", "jdx/fnox"), "outside pilot")
+
+    def get(path):
+        return read(f"repos/{repo}/{path}")
+
+    main = get(f"actions/runs/{run_id}")
+    sha = verify_run(main, repo, "push", "refs/heads/main")
+    require(main["head_sha"] == sha and main["head_branch"] == "main", "main")
+    run, before, _, _ = trusted_pr(
+        get, policy, sha, main["workflow_id"], main["created_at"]
+    )
     after = jobs(get, main)
     require(set(before) == set(after), "main coverage")
     results = {}
     for name, step in policy["observe"].items():
         prior, actual = before[name], after[name]
         require(
-            expected[name] == "success"
+            prior["conclusion"] == "success"
             and [s["conclusion"] for s in prior["steps"] if s["name"] == step]
             == ["success"]
             and all(s["conclusion"] == "success" for s in prior["steps"]),
             "PR steps",
         )
+        require(actual["conclusion"] != "skipped", "no main control")
         if actual["conclusion"] == "success":
+
+            def signature(job, commit):
+                checkout = f"Verify MSRV checkout {commit}"
+                return [
+                    (
+                        "Verify MSRV checkout" if s["name"] == checkout else s["name"],
+                        s["conclusion"],
+                    )
+                    for s in job["steps"]
+                ]
+
             require(
-                [(s["name"], s["conclusion"]) for s in actual["steps"]]
-                == [(s["name"], s["conclusion"]) for s in prior["steps"]],
+                signature(actual, sha)
+                == signature(prior, run["referenced_workflows"][0]["sha"]),
                 "step drift",
             )
         duration = timestamp(actual["completed_at"]) - timestamp(actual["started_at"])
