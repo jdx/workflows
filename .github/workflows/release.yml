@@ -6,7 +6,9 @@
 # Claude's sign-in only accepts it.
 #
 # If a run stops halfway, repeat its failed jobs. To change a release that isn't
-# out, merge the fix into main and run start-release.yml with `replace`. Once the
+# out, merge the fix into main and run start-release.yml with `replace`. Do
+# the same, without a fix, if GitHub refuses the tag because workflow files on main
+# have changed since. Once the
 # tag exists, a run only tests the branch and merges it back, so a conflict with
 # main can be resolved on the release branch, followed by a new run.
 name: release

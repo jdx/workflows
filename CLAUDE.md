@@ -5,7 +5,7 @@ Never tag or publish by hand. `start-release.yml` cuts `release/<version>` from 
 - The version comes from the commits since the last tag. `feat`, `fix`, `perf`, `revert`, `security` and every breaking change (`!` in the title or a `BREAKING CHANGE:` footer) call for a release, other types don't. The daily run only starts one for a `feat` or `fix`.
 - Other pull requests can merge meanwhile. They go into the next release.
 - Never squash or rebase a release pull request, never force-push its branch, and never merge it by hand: the tag has to stay in `main`'s history.
-- If a check of the release fails, fix it on `main` and start the release again once the checks have passed there, with `replace` if the checks of its pull request had passed. If the version changes by that, close the old release pull request first. If publishing stops halfway, repeat the failed jobs of that run.
+- If a check of the release fails, fix it on `main` and start the release again once the checks have passed there, with `replace` if the checks of its pull request had passed. If the version changes by that, close the old release pull request first. If publishing stops halfway, repeat the failed jobs of that run. If GitHub refuses the version's tag, which can happen if workflow files on `main` have changed since the release was cut, repeating doesn't help: start the release again with `replace` once the newest commit on `main` has passed its checks.
 
 ## Replies about fixes
 
