@@ -169,9 +169,12 @@ class PushTests(unittest.TestCase):
                 sha = path.split("/")[-2]
                 self.calls.append(sha)
                 a = answers[sha]
-                return a.pop(0) if len(a) > 1 else a[0]
+                answer = a.pop(0) if len(a) > 1 else a[0]
+                if isinstance(answer, Exception): raise answer
+                return answer
 
-        return link.merged_pulls(Commits(), "acme/tool", commits, sleep=self.sleeps.append, out=lambda _: None)
+        numbers, self.errors = link.merged_pulls(Commits(), "acme/tool", commits, sleep=self.sleeps.append, out=lambda _: None)
+        return numbers
 
     def merged(self, number, sha, base="main"):
         return {"number": number, "merged_at": "2026-01-01T00:00:00Z", "merge_commit_sha": sha, "base": {"ref": base}}
@@ -192,6 +195,24 @@ class PushTests(unittest.TestCase):
         found = self.find(["a", "b"], {"a": [[unmerged, self.merged(4, "other")]], "b": [[self.merged(5, "other"), self.merged(2, "b")]]})
         self.assertEqual(found, [2])
         self.assertEqual(len(self.sleeps), 4)
+
+    def test_every_pull_request_merged_as_one_commit_is_found(self):
+        self.assertEqual(self.find(["a"], {"a": [[self.merged(1, "a"), self.merged(2, "a")]]}), [1, 2])
+
+    def test_a_failed_lookup_does_not_stop_the_others(self):
+        found = self.find(["a", "b", "c"], {"a": [[self.merged(1, "a")]], "b": [Failure("boom", 502)], "c": [[self.merged(3, "c")]]})
+        self.assertEqual(found, [1, 3])
+        self.assertEqual(self.errors, ["boom"])
+
+    def test_a_lookup_that_works_later_is_no_failure(self):
+        found = self.find(["a"], {"a": [Failure("boom", 502), [self.merged(1, "a")]]})
+        self.assertEqual((found, self.errors), ([1], []))
+
+    def test_earlier_failures_are_reported_after_the_work(self):
+        api = API(pull("Fixes #5"), discussions={5: discussion(5)})
+        with self.assertRaisesRegex(Failure, "boom"):
+            link.link_all(api, "acme/tool", [99], False, "github-actions[bot]", ["boom"], out=lambda _: None)
+        self.assertEqual([kind for kind, _ in api.writes], ["comment", "close"])
 
     def test_a_push_without_commits_finds_nothing(self):
         self.assertEqual(self.find([], {}), [])
