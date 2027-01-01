@@ -15,16 +15,39 @@ Each workflow's header comment shows the caller setup.
 
 ## Releases
 
-The workflows and actions are released as `vX.Y.Z` tags, and callers pin the tag's commit
-with the version as a comment:
+Each release is a tag `vX.Y.Z`, and moves `v1` to it. Call the workflows by `v1`, never by a
+commit, so that every repository gets a fix with the release:
 
 ```yaml
-uses: jdx/workflows/.github/workflows/draft-limit.yml@<sha> # v1.0.0
+uses: jdx/workflows/.github/workflows/draft-limit.yml@v1
 ```
 
-Don't pin with a `# main` comment. zizmor's `ref-version-mismatch` audit
-fails every caller as soon as `main` moves past the pinned commit. Renovate
-bumps pinned tags like any other action.
+arbitre wants a commit for every `uses:`. Allow the tag for this repository in
+`.github/arbitre.yaml`:
+
+```yaml
+rules:
+  unpinned-uses:
+    policies:
+      jdx/workflows: ref-pin
+```
+
+zizmor needs the same in `.github/zizmor.yml`, with the other actions still pinned:
+
+```yaml
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin
+        jdx/workflows/*: ref-pin
+```
+
+`upgrade-prs.toml` leaves these workflows out, since an update would turn `v1` into a commit
+again. **Add a new reusable workflow to its `exclude_packages`.**
+
+The actions `retry` and `gpg-import` are the exception in a repository with an `actions.lock`:
+that file records a commit for every action, so they keep getting update pull requests.
 
 Releases run with
 [communique](https://communique.jdx.dev/guide/release-branches).

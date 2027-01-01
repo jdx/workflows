@@ -19,7 +19,7 @@ name: draft-limit
 #     draft-limit:
 #       permissions:
 #         pull-requests: write
-#       uses: jdx/workflows/.github/workflows/draft-limit.yml@<sha> # vX.Y.Z
+#       uses: jdx/workflows/.github/workflows/draft-limit.yml@v1
 #       with:
 #         max_drafts: 1
 #

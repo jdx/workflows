@@ -40,7 +40,7 @@ name: link-discussions
 #         issues: read
 #         pull-requests: read
 #         discussions: write
-#       uses: jdx/workflows/.github/workflows/link-discussions.yml@<sha> # vX.Y.Z
+#       uses: jdx/workflows/.github/workflows/link-discussions.yml@v1
 #
 # The caller runs on the push to main that a merge makes. This workflow then
 # handles every pull request that was merged as one of the pushed commits,

@@ -1,6 +1,6 @@
 context = """
 workflows holds reusable GitHub Actions workflows and composite actions that jdx's repositories share.
-Callers pin the commit of a release. `upgrade-prs.toml` is the exception: it is read from `main`.
+Callers follow `v1`, which each release moves. `upgrade-prs.toml` is the exception: it is read from `main`.
 """
 
 system_extra = """
