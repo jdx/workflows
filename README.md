@@ -26,20 +26,22 @@ Don't pin with a `# main` comment. zizmor's `ref-version-mismatch` audit
 fails every caller as soon as `main` moves past the pinned commit. Renovate
 bumps pinned tags like any other action.
 
-Releases follow the same flow as
-[renovate-config](https://github.com/jdx/renovate-config). On every push to
-`main`, `scripts/release-plz.sh` asks git-cliff for the next version (`feat`
-bumps the minor, `fix` the patch) and opens or updates a
-`chore: release vX.Y.Z` pull request that updates `CHANGELOG.md`. Merging that
-pull request tags `vX.Y.Z`, moves `v1`, and creates the GitHub release.
-`auto-merge-release.yml` merges the pull request each day once the previous
-release is a week old.
+Releases run with
+[communique](https://communique.jdx.dev/guide/release-branches).
+`start-release.yml` runs every day. If the previous release is a week old and a
+`feat` or `fix` is pending, it cuts `release/<version>` from the newest commit on
+`main` that passed its checks, with the version from the commit titles (`feat` bumps
+the minor, `fix` the patch) and a new section in `CHANGELOG.md`. By hand, a release
+starts whenever there is something to release. `release.yml` tests exactly that
+commit, and waits until the maintainer has confirmed it. Then it tags `vX.Y.Z`,
+creates the GitHub release, moves `v1`, and merges the branch back with a merge
+commit. Never squash or merge a release pull request by hand.
 
-The release workflows need the repository secret `RELEASE_PLZ_GITHUB_TOKEN`
-(a PAT, so the release PR runs CI and its merge starts `release.yml`) and the
-repository variables `ANTHROPIC_FEDERATION_RULE_ID` and
+The release workflows need a rule in [octroi](https://github.com/jdx/octroi) with the
+variable `OCTROI_URL` and the environment `octroi` (its tokens let the release PR and
+the merge back into `main` run CI), the repository variables `ANTHROPIC_FEDERATION_RULE_ID` and
 `ANTHROPIC_ORGANIZATION_ID`, which sign communique in to Claude through GitHub
-OIDC for the release notes.
+OIDC, and the environment `release` with the release site's rule.
 
 ## retry
 

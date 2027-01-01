@@ -4,12 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: Release commit to test
+        type: string
 
 permissions:
   contents: read
 
+# Runs on main aren't cancelled: a release starts from a commit that passed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -21,13 +27,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Test release notifications
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
-
-      - name: Check shell script syntax
-        run: |
-          for script in scripts/*.sh; do
-            bash -n "$script"
-          done
