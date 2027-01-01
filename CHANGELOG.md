@@ -1,6 +1,19 @@
 # Changelog
 
 ---
+
+## [1.6.0](https://github.com/jdx/workflows/compare/v1.5.0...v1.6.0) - 2027-01-01
+
+### Added
+
+- Update the crates jdx releases every day ([#60](https://github.com/jdx/workflows/pull/60))
+- Add shared rules for mise's update pull requests ([#58](https://github.com/jdx/workflows/pull/58))
+
+### Fixed
+
+- Install the mise version that the repository requires ([#61](https://github.com/jdx/workflows/pull/61))
+- Update jdx/facteur again ([#59](https://github.com/jdx/workflows/pull/59))
+
 ## [1.5.0](https://github.com/jdx/workflows/compare/v1.4.0..v1.5.0) - 2026-12-27
 
 ### 🚀 Features
