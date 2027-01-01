@@ -88,8 +88,8 @@ it needs `pull_request_target`.
 ## link-discussions
 
 GitHub closes issues named with `Fixes #N` when a pull request merges, but
-not discussions. `link-discussions.yml` takes a merged pull request,
-comments on each discussion its body references, and closes the ones named
+not discussions. `link-discussions.yml` takes the merged pull requests,
+comments on each discussion their bodies reference, and closes the ones named
 with a closing keyword (`Fixes #42`, `Fixes: #42`, or a full URL to a
 discussion in the same repository). `Refs #42` and `Discussion: #42` only
 comment. It parses closing references with the same code as
@@ -97,7 +97,8 @@ comment. It parses closing references with the same code as
 "Fixed in vX" release comment. Both comments end by asking for a 👍 instead of a
 write-up when the fix works (`REPLY_REQUEST` in
 `scripts/comment-release-fixes.py`). Callers run it from the push to `main` that a
-merge makes. See the workflow's header comment for the caller setup.
+merge makes, and it finds the pull requests itself, all of them when a stack was
+merged. See the workflow's header comment for the caller setup.
 
 ## upgrade-fixup
 
