@@ -37,9 +37,9 @@ commit, and waits until the maintainer has confirmed it. Then it tags `vX.Y.Z`,
 creates the GitHub release, moves `v1`, and merges the branch back with a merge
 commit. Never squash or merge a release pull request by hand.
 
-The release workflows need the repository secret `RELEASE_PLZ_GITHUB_TOKEN`
-(a PAT, so that the release PR and the merge back into `main` run CI), the
-repository variables `ANTHROPIC_FEDERATION_RULE_ID` and
+The release workflows need a rule in [octroi](https://github.com/jdx/octroi) with the
+variable `OCTROI_URL` and the environment `octroi` (its tokens let the release PR and
+the merge back into `main` run CI), the repository variables `ANTHROPIC_FEDERATION_RULE_ID` and
 `ANTHROPIC_ORGANIZATION_ID`, which sign communique in to Claude through GitHub
 OIDC, and the environment `release` with the release site's rule.
 
