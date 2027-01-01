@@ -65,17 +65,17 @@ def merged_pulls(gh, repo, commits, sleep=time.sleep, attempts=5, out=print):
     but the lowest keep the branch below them as their base. So every commit
     counts, whatever the base. GitHub can take a moment to associate a new
     commit with its pull request, so look again for the commits without one.
+    A failed lookup is final, because `gh.api` has already retried it.
     """
     found = {sha: [] for sha in commits}; errors = {}
     for attempt in range(attempts):
         if attempt: sleep(10)
         for sha in commits:
-            if found[sha]: continue
-            errors.pop(sha, None)
+            if found[sha] or sha in errors: continue
             try: pulls = gh.api(f"repos/{repo}/commits/{sha}/pulls")
             except Failure as e: errors[sha] = str(e); continue
             found[sha] = [pr["number"] for pr in pulls if pr.get("merged_at") and pr.get("merge_commit_sha") == sha]
-        if all(found.values()): break
+        if all(found[sha] or sha in errors for sha in commits): break
     for sha in commits:
         if not found[sha] and sha not in errors: out(f"skip {sha}: no pull request was merged as this commit")
     return [number for numbers in found.values() for number in numbers], list(errors.values())

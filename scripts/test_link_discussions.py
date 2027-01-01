@@ -203,10 +203,8 @@ class PushTests(unittest.TestCase):
         found = self.find(["a", "b", "c"], {"a": [[self.merged(1, "a")]], "b": [Failure("boom", 502)], "c": [[self.merged(3, "c")]]})
         self.assertEqual(found, [1, 3])
         self.assertEqual(self.errors, ["boom"])
-
-    def test_a_lookup_that_works_later_is_no_failure(self):
-        found = self.find(["a"], {"a": [Failure("boom", 502), [self.merged(1, "a")]]})
-        self.assertEqual((found, self.errors), ([1], []))
+        # The client has retried it, so neither ask again nor wait.
+        self.assertEqual((self.calls, self.sleeps), (["a", "b", "c"], []))
 
     def test_earlier_failures_are_reported_after_the_work(self):
         api = API(pull("Fixes #5"), discussions={5: discussion(5)})
