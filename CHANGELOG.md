@@ -2,6 +2,12 @@
 
 ---
 
+## [1.7.0](https://github.com/jdx/workflows/compare/v1.6.0...v1.7.0) - 2027-01-01
+
+### Added
+
+- Handle every pull request of a merged stack ([#66](https://github.com/jdx/workflows/pull/66))
+
 ## [1.6.0](https://github.com/jdx/workflows/compare/v1.5.0...v1.6.0) - 2027-01-01
 
 ### Added
