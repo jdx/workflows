@@ -66,14 +66,13 @@ def observe(policy, run_id, read=api):
     require(main["head_sha"] == sha and main["head_branch"] == "main", "main")
     (pr,) = get(f"commits/{sha}/pulls?per_page=2")
     head = pr["head"]["sha"]
-    base = pr["base"]["sha"]
     require(
         pr["merge_commit_sha"] == sha
         and pr["state"] == "closed"
         and pr["base"]["repo"]["full_name"] == pr["head"]["repo"]["full_name"] == repo
         and pr["base"]["ref"] == "main"
         and pr["user"]["login"] == "jdx"
-        and not pr["head"]["ref"].startswith("release/"),
+        and pr["head"]["ref"].partition("/")[0] != "release",
         "merge",
     )
     detail = get(f"pulls/{pr['number']}")
@@ -105,8 +104,9 @@ def observe(policy, run_id, read=api):
     pushed = get(f"git/commits/{sha}")
     synthetic = get(f"git/commits/{tested}")
     require(
-        [p["sha"] for p in pushed["parents"]] == [base]
-        and [p["sha"] for p in synthetic["parents"]] == [base, head]
+        len(pushed["parents"]) == 1
+        and [p["sha"] for p in synthetic["parents"]]
+        == [pushed["parents"][0]["sha"], head]
         and synthetic["tree"]["sha"] == pushed["tree"]["sha"],
         "tree or parents",
     )

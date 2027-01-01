@@ -124,6 +124,7 @@ class Replay(unittest.TestCase):
             self.assertEqual(report()["inconclusive"], "PR CI")
 
     def test_shadow(self):
+        self.pr["base"]["sha"] = "stale snapshot"
         self.assertEqual(self.replay()["observations"]["msrv"]["runner_seconds"], 60)
         self.after["jobs"][2]["conclusion"] = "failure"
         self.assertTrue(self.replay()["observations"]["msrv"]["possible_false_reuse"])
@@ -132,6 +133,9 @@ class Replay(unittest.TestCase):
         for change in [
             lambda: self.synthetic.update(tree=dict(sha="other")),
             lambda: self.synthetic["parents"].reverse(),
+            lambda: self.synthetic["parents"][0].update(sha="other"),
+            lambda: self.pr["head"].update(ref="release"),
+            lambda: self.pr["head"].update(ref="release/1.0"),
             lambda: self.pr["head"].update(repo=dict(full_name="fork/hk")),
             lambda: self.pr.update(merge_commit_sha="other"),
             lambda: self.run_data.update(workflow_id=8),
