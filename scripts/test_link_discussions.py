@@ -157,5 +157,52 @@ class LinkTests(unittest.TestCase):
         self.assertEqual([kind for kind, _ in api.writes], ["comment", "close"])
 
 
+class PushTests(unittest.TestCase):
+    """Find the pull requests of a push. `answers` holds each commit's answers, the last one repeats."""
+
+    def find(self, commits, answers):
+        answers = {sha: list(a) for sha, a in answers.items()}
+        self.calls, self.sleeps = [], []
+
+        class Commits:
+            def api(_, path, method="GET", data=None):
+                sha = path.split("/")[-2]
+                self.calls.append(sha)
+                a = answers[sha]
+                return a.pop(0) if len(a) > 1 else a[0]
+
+        return link.merged_pulls(Commits(), "acme/tool", commits, sleep=self.sleeps.append, out=lambda _: None)
+
+    def merged(self, number, sha, base="main"):
+        return {"number": number, "merged_at": "2026-01-01T00:00:00Z", "merge_commit_sha": sha, "base": {"ref": base}}
+
+    def test_every_pull_request_of_a_stack_is_found(self):
+        found = self.find(["a", "b"], {"a": [[self.merged(1, "a")]], "b": [[self.merged(2, "b", base="lower")]]})
+        self.assertEqual(found, [1, 2])
+        self.assertEqual(self.sleeps, [])
+
+    def test_late_association_keeps_the_order_and_asks_only_for_what_is_missing(self):
+        found = self.find(["a", "b"], {"a": [[], [self.merged(1, "a")]], "b": [[self.merged(2, "b")]]})
+        self.assertEqual(found, [1, 2])
+        self.assertEqual(self.calls, ["a", "b", "a"])
+        self.assertEqual(self.sleeps, [10])
+
+    def test_only_a_pull_request_merged_as_the_commit_counts(self):
+        unmerged = {"number": 3, "merged_at": None, "merge_commit_sha": "a"}
+        found = self.find(["a", "b"], {"a": [[unmerged, self.merged(4, "other")]], "b": [[self.merged(5, "other"), self.merged(2, "b")]]})
+        self.assertEqual(found, [2])
+        self.assertEqual(len(self.sleeps), 4)
+
+    def test_a_push_without_commits_finds_nothing(self):
+        self.assertEqual(self.find([], {}), [])
+        self.assertEqual(self.sleeps, [])
+
+    def test_one_failure_does_not_stop_other_pull_requests(self):
+        api = API(pull("Fixes #5"), discussions={5: discussion(5)})
+        with self.assertRaisesRegex(Failure, "pull request #98"):
+            link.link_all(api, "acme/tool", [98, 99], False, "github-actions[bot]", out=lambda _: None)
+        self.assertEqual([kind for kind, _ in api.writes], ["comment", "close"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,8 +5,11 @@ GitHub closes issues named with closing keywords, but not discussions. This
 fills that gap. Closing references are parsed by comment-release-fixes.py's
 `refs`, so a discussion this closes is the one that later gets the
 "Fixed in vX" comment.
+
+PR_NUMBER names the pull request. Without it, COMMITS lists the commits of a
+push, and every pull request merged as one of them is handled.
 """
-import importlib.util, json, os, pathlib, re, sys
+import importlib.util, json, os, pathlib, re, sys, time
 
 _spec = importlib.util.spec_from_file_location("comment_release_fixes", pathlib.Path(__file__).with_name("comment-release-fixes.py"))
 release = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(release)
@@ -55,10 +58,41 @@ def link(gh, repo, number, dry, actor, out=print):
         except Exception as e: failures.append(f"#{n}: {e}")
     if failures: raise Failure("discussion link failures:\n" + "\n".join(failures))
 
+def merged_pulls(gh, repo, commits, sleep=time.sleep, attempts=5, out=print):
+    """Return the pull requests merged as one of the commits, in the order of the commits.
+
+    Merging a stack pushes one commit for each of its pull requests, and all
+    but the lowest keep the branch below them as their base. So every commit
+    counts, whatever the base. GitHub can take a moment to associate a new
+    commit with its pull request, so look again for the commits without one.
+    """
+    found = {}
+    for attempt in range(attempts):
+        if attempt: sleep(10)
+        for sha in commits:
+            if sha in found: continue
+            for pr in gh.api(f"repos/{repo}/commits/{sha}/pulls"):
+                if pr.get("merged_at") and pr.get("merge_commit_sha") == sha: found[sha] = pr["number"]; break
+        if len(found) == len(commits): break
+    for sha in commits:
+        if sha not in found: out(f"skip {sha}: no pull request was merged as this commit")
+    return [found[sha] for sha in commits if sha in found]
+
+def link_all(gh, repo, numbers, dry, actor, out=print):
+    failures = []
+    for number in numbers:
+        try: link(gh, repo, number, dry, actor, out)
+        except Exception as e: failures.append(f"pull request #{number}: {e}")
+    if failures: raise Failure("\n".join(failures))
+
 if __name__ == "__main__":
     try:
+        gh, repo = release.GH(), os.environ["GITHUB_REPOSITORY"]
         number = os.environ.get("PR_NUMBER", "")
-        if not number.isdigit(): raise Failure("PR_NUMBER must be a pull request number")
-        link(release.GH(), os.environ["GITHUB_REPOSITORY"], int(number), os.environ.get("DRY_RUN") == "1",
-             os.environ.get("COMMENT_AUTHOR") or "github-actions[bot]")
+        if number.isdigit(): numbers = [int(number)]
+        elif number: raise Failure("PR_NUMBER must be a pull request number")
+        elif "COMMITS" in os.environ: numbers = merged_pulls(gh, repo, list(dict.fromkeys(os.environ["COMMITS"].split())))
+        else: raise Failure("set PR_NUMBER or COMMITS")
+        link_all(gh, repo, numbers, os.environ.get("DRY_RUN") == "1",
+                 os.environ.get("COMMENT_AUTHOR") or "github-actions[bot]")
     except Failure as e: print(f"error: {e}", file=sys.stderr); sys.exit(1)
