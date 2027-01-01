@@ -31,59 +31,26 @@ name: link-discussions
 #     push:
 #       branches: [main]
 #
-#   concurrency:
-#     group: ${{ github.workflow }}-caller-${{ github.sha }}
-#     cancel-in-progress: false
-#
 #   permissions: {}
 #
 #   jobs:
-#     find-pull-request:
-#       runs-on: ubuntu-latest
-#       timeout-minutes: 5
-#       permissions:
-#         contents: read
-#         pull-requests: read
-#       outputs:
-#         number: ${{ steps.find.outputs.number }}
-#       steps:
-#         - id: find
-#           env:
-#             GH_TOKEN: ${{ github.token }}
-#           # GitHub can take a moment to associate a new commit with its pull
-#           # request. A commit pushed without one leaves the number empty.
-#           run: |
-#             for attempt in 1 2 3 4 5; do
-#               number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-#                 --jq "map(select(.merged_at and .merge_commit_sha == \"$GITHUB_SHA\" and .base.ref == \"$GITHUB_REF_NAME\")) | .[0].number // empty")
-#               if [[ -n "$number" || "$attempt" == 5 ]]; then
-#                 break
-#               fi
-#               sleep 10
-#             done
-#             echo "Pull request: ${number:-none}"
-#             echo "number=$number" >>"$GITHUB_OUTPUT"
-#
 #     link-discussions:
-#       needs: find-pull-request
-#       if: needs.find-pull-request.outputs.number != ''
 #       permissions:
 #         contents: read
 #         issues: read
 #         pull-requests: read
 #         discussions: write
 #       uses: jdx/workflows/.github/workflows/link-discussions.yml@<sha> # vX.Y.Z
-#       with:
-#         pr_number: ${{ fromJSON(needs.find-pull-request.outputs.number || '0') }}
 #
-# The caller runs on the push to main that a squash merge makes, finds the pull
-# request, and passes it as pr_number. GitHub blocks pull_request_target in
-# public repositories by default, and on pull_request a merged fork PR gets a
-# read-only token and can't comment on or close discussions.
+# The caller runs on the push to main that a merge makes. This workflow then
+# handles every pull request that was merged as one of the pushed commits,
+# whatever its base: merging a stack pushes one commit for each pull request,
+# and all but the lowest keep the branch below them as their base. GitHub blocks
+# pull_request_target in public repositories by default, and on pull_request a
+# merged fork PR gets a read-only token and can't comment on or close
+# discussions.
 #
-# The example assumes one pull request per push. It looks up only the pushed head
-# commit, so a repository that adds a merge queue merging several pull requests
-# at once needs a lookup over every pushed commit.
+# A caller that passes pr_number gets only that pull request.
 #
 # Run it by hand with workflow_dispatch (a dry run by default) to preview or
 # repair a merged pull request.
@@ -95,16 +62,16 @@ on:
       comment_author: { required: false, type: string, default: 'github-actions[bot]' }
   workflow_call:
     inputs:
-      pr_number: { required: false, type: number, description: 'Defaults to the triggering pull request' }
+      pr_number: { required: false, type: number, description: 'Defaults to the triggering pull request, or to every pull request of the triggering push' }
       dry_run: { required: false, type: boolean, default: false }
       comment_author: { required: false, type: string, default: 'github-actions[bot]' }
 jobs:
   link:
     runs-on: ubuntu-latest
-    # Serialize runs for one PR, so a manual repair overlapping the merge run
-    # sees the other run's marker instead of posting a second comment.
+    # Serialize runs for one PR or one push, so that a run started twice sees the
+    # other run's marker instead of posting a second comment.
     concurrency:
-      group: link-discussions-${{ github.repository }}-${{ inputs.pr_number || github.event.pull_request.number }}
+      group: link-discussions-${{ github.repository }}-${{ inputs.pr_number || github.event.pull_request.number || github.sha }}
       cancel-in-progress: false
     timeout-minutes: 10
     permissions:
@@ -117,13 +84,15 @@ jobs:
         with:
           repository: jdx/workflows
           # Immutable shared-code pin: never execute a caller checkout.
-          ref: e4358b16d193c13d2d1898c7caacc6d3b45c8250
+          ref: b03456fabfdeec7135a83f9c4892089965813cb0
           path: workflows
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+          # Only read without a pull request number.
+          COMMITS: ${{ join(github.event.commits.*.id, ' ') }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           COMMENT_AUTHOR: ${{ inputs.comment_author }}
         run: python3 workflows/scripts/link-discussions.py
