@@ -1,5 +1,5 @@
 # Call after a GitHub Release is published, or directly from a publishing job
-# whose GITHUB_TOKEN would suppress a release event. Pin callers to a release SHA.
+# whose GITHUB_TOKEN would suppress a release event. Callers use `@v1`.
 name: comment-release-fixes
 on:
   workflow_dispatch:
