@@ -111,6 +111,30 @@ class Pilot(unittest.TestCase):
     def test_verified_squash(self):
         self.assertEqual(self.check(), (1, 3, 60))
 
+    def test_race(self):
+        for event in ("pull_request", "push"):
+            for change in (dict(run_attempt=2), dict(id=4), dict(updated_at="changed")):
+                with self.subTest(event=event, change=change):
+                    reads = 0
+
+                    def read(path):
+                        nonlocal reads
+                        data = self.routes[path.removeprefix("repos/jdx/hk/")]
+                        if f"runs?event={event}&" in path:
+                            reads += 1
+                            if reads == 2:
+                                return dict(
+                                    data,
+                                    workflow_runs=[
+                                        dict(data["workflow_runs"][0], **change)
+                                    ],
+                                )
+                        return data
+
+                    with self.assertRaises(ValueError):
+                        verify(self.env, self.event, self.now, read)
+                    self.assertEqual(reads, 2)
+
     def test_full(self):
         for change in [
             lambda: self.env.update(GITHUB_RUN_ATTEMPT="2"),

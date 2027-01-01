@@ -143,13 +143,14 @@ def verify(env, event, now, read=api):
         and all(r["state"] in ("COMMENTED", "APPROVED") for r in reviews),
         "review state",
     )
-    latest = successful_run(get, "pull_request", run["head_sha"])
-    require(
-        latest["id"] == run["id"]
-        and latest["updated_at"] == run["updated_at"]
-        and get("git/ref/heads/main")["object"]["sha"] == sha,
-        "race",
-    )
+    for original in (control, run):
+        latest = successful_run(get, original["event"], original["head_sha"])
+        require(
+            latest["id"] == original["id"]
+            and latest["updated_at"] == original["updated_at"],
+            "run race",
+        )
+    require(get("git/ref/heads/main")["object"]["sha"] == sha, "main advanced")
     job = previous[MSRV]
     seconds = (
         timestamp(job["completed_at"]) - timestamp(job["started_at"])
