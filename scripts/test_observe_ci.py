@@ -1,5 +1,10 @@
 import unittest
-from observe_ci import observe
+import json
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from observe_ci import main, observe
 
 
 class Replay(unittest.TestCase):
@@ -93,6 +98,30 @@ class Replay(unittest.TestCase):
         return observe(
             self.policy, 2, lambda path: self.routes[path.removeprefix("repos/jdx/hk/")]
         )
+
+    def test_command_reports(self):
+        with TemporaryDirectory() as directory:
+            policy = Path(directory) / "policy.json"
+
+            def report():
+                output = StringIO()
+                with redirect_stdout(output):
+                    main(
+                        [str(policy), "2"],
+                        lambda path: self.routes[path.removeprefix("repos/jdx/hk/")],
+                    )
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["decision"], "full")
+                self.assertEqual(result["avoided_seconds"], 0)
+                return result
+
+            self.assertIn("inconclusive", report())
+            policy.write_text("{")
+            self.assertIn("inconclusive", report())
+            policy.write_text(json.dumps(self.policy))
+            self.assertEqual(report()["pr_run"], 1)
+            self.run_data["conclusion"] = "cancelled"
+            self.assertEqual(report()["inconclusive"], "PR CI")
 
     def test_shadow(self):
         self.assertEqual(self.replay()["observations"]["msrv"]["runner_seconds"], 60)

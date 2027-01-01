@@ -146,14 +146,14 @@ def observe(policy, run_id, read=api):
     return dict(pr_run=run["id"], main_result=main["conclusion"], observations=results)
 
 
-if __name__ == "__main__":
+def main(argv=None, read=api):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("policy", type=Path)
     parser.add_argument("run", type=int)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     report = dict(main_run=args.run, avoided_seconds=0, decision="full")
     try:
-        report.update(observe(json.loads(args.policy.read_text()), args.run))
+        report.update(observe(json.loads(args.policy.read_text()), args.run, read))
     except (
         OSError,
         subprocess.SubprocessError,
@@ -164,3 +164,7 @@ if __name__ == "__main__":
     ) as error:
         report["inconclusive"] = str(error)
     print(json.dumps(report))
+
+
+if __name__ == "__main__":
+    main()
