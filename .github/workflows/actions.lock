@@ -3,8 +3,6 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
-    '.github/workflows/auto-merge-release.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/ci.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/comment-release-fixes.yml':
@@ -12,12 +10,10 @@ workflows:
     '.github/workflows/draft-limit.yml': []
     '.github/workflows/link-discussions.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-    '.github/workflows/release-plz.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59'
     '.github/workflows/release.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59'
+        - 'jdx/communique@f15a0595252d3ef3b58cf1c48d82680421cc0917'
+    '.github/workflows/start-release.yml': []
     '.github/workflows/upgrade-fixup.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
@@ -39,8 +35,23 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
+    'jdx/communique@f15a0595252d3ef3b58cf1c48d82680421cc0917':
+        ref: 'v1.19.0'
+        commit: 'sha1-f15a0595252d3ef3b58cf1c48d82680421cc0917'
+        owner_id: 216188
+        repo_id: 1155542902
+        uses:
+            - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+            - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+            - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+            - 'rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9'
     'jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59':
         ref: 'v5.9.0'
         commit: 'sha1-186c1e6956aee58542de6e7351b962c1cfdb5f59'
         owner_id: 216188
         repo_id: 738284564
+    'rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9':
+        ref: 'v1.0.6'
+        commit: 'sha1-3268eb413133e2960fa4ae0e963ca76380c54cd9'
+        owner_id: 5430905
+        repo_id: 1008931044
