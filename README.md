@@ -200,3 +200,30 @@ entire configure --local --checkpoint-remote github:<you>/<private-repo>
 ```
 
 Both write `.entire/settings.local.json`, which is not committed.
+
+## Replay main CI
+
+Use Python 3.10+ and authenticated gh with a reviewed policy from a local checkout
+and the numeric Actions run ID of a completed main push.
+
+```sh
+python3 scripts/observe_ci.py ../hk/.github/ci-observe.json 53208510000
+```
+
+The observer reads public GitHub metadata and always reports full CI. It never
+executes the checkout or changes a check. The policy pins Git blob IDs for
+ci.yml, ci-impl.yml and actions.lock, enumerates the entire trusted job set
+(including skips) and names the key step in each monitored job. Review the
+checkout ref, event conditions, matrix, secrets and side effects again before
+updating those IDs. Only the MSRV job is under observation in hk and fnox.
+
+For each distinct main run, count possible_false_reuse when the corresponding
+main job did not pass. Investigate cancellation separately. Sum runner_seconds
+for passing matches as potential elapsed job time, without billing multipliers.
+Keep inconclusive runs in the denominator. Actual avoided time is always zero.
+
+The referenced local workflow SHA identifies the synthetic merge whose default
+checkout these workflow revisions use. This is retrospective evidence. It does
+not attest the workspace, establish approval or prove the push event's before
+SHA. Never wire this report into final. A live gate needs independent evidence
+of those facts, protection against reruns during verification and full controls.
