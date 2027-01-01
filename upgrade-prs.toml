@@ -55,5 +55,12 @@ docker = ["*"]
 [upgrade_prs.groups.github-actions]
 github-actions = ["*"]
 age_exclude = ["jdx/workflows"]
+# Callers follow `v1`, which an update would replace with a commit.
+exclude_packages = [
+  "jdx/workflows/.github/workflows/comment-release-fixes.yml",
+  "jdx/workflows/.github/workflows/draft-limit.yml",
+  "jdx/workflows/.github/workflows/link-discussions.yml",
+  "jdx/workflows/.github/workflows/upgrade-fixup.yml",
+]
 bump = true
 breaking = "separate"

@@ -34,7 +34,7 @@ name: upgrade-fixup
 #     upgrade-fixup:
 #       permissions:
 #         contents: read
-#       uses: jdx/workflows/.github/workflows/upgrade-fixup.yml@<sha> # vX.Y.Z
+#       uses: jdx/workflows/.github/workflows/upgrade-fixup.yml@v1
 #       with:
 #         task: render
 #         paths: |
