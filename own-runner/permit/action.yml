@@ -1,0 +1,28 @@
+# See "own-runner" in README.md.
+name: Own runner permit
+description: Ask the machine that this job runs on whether it has room for it. The first step of a job on our own machines
+inputs:
+  github-token:
+    description: Token that can read this run
+    default: ${{ github.token }}
+outputs:
+  admitted:
+    description: "`true` if the job may go on. Otherwise it has to end without doing anything"
+    value: ${{ steps.permit.outputs.admitted }}
+runs:
+  using: composite
+  steps:
+    - id: permit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      # `route` has stopped waiting 90 seconds after the run began (DEADLINE in
+      # scripts/own_runner.py). A job that starts later would run twice.
+      run: |
+        started=$(curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $GH_TOKEN" \
+          "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" |
+          jq -er '.run_started_at | fromdate') || started=0
+        answer=$(/usr/local/libexec/mise-ci/permit)
+        if [[ "$answer" == admitted=true ]] && (( $(date +%s) < started + 90 )); then
+          echo admitted=true >> "$GITHUB_OUTPUT"
+        fi
