@@ -224,6 +224,8 @@ The jobs for our machines are in a workflow of their own, because a job that no 
 picks up waits for a day, and the run with it. `own-linux.yml`:
 
 ```yaml
+# `route` finds the run by this name.
+run-name: own-runner ${{ github.event.pull_request.number || github.ref_name }}
 on:
   pull_request:
 permissions:
@@ -254,6 +256,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       own: ${{ steps.route.outputs.own }}
+      run: ${{ steps.route.outputs.run }}
     steps:
       - id: route
         continue-on-error: true # then everything runs here
@@ -275,6 +278,7 @@ jobs:
       - uses: jdx/workflows/own-runner/result@v1
         with:
           jobs: ${{ needs.route.outputs.own }}
+          run: ${{ needs.route.outputs.run }}
 ```
 
 **The required check has to need `own-result`, and may accept a skipped `test` only if
@@ -282,7 +286,8 @@ jobs:
 other runners.
 
 `cleanup` cancels a run that no machine picked up. Call it in a workflow with
-`on: workflow_run` for `ci`, with the permission `actions: write`.
+`on: workflow_run` for `ci`, with the permission `actions: write`. It waits up to ten
+minutes for jobs that still work.
 
 A machine keeps its home directory between jobs. So never send it forks, secrets or
 releases, and don't send pull requests to the same machine as `main`.

@@ -15,6 +15,9 @@ outputs:
   own:
     description: JSON list of the jobs that our machines took. Run the others elsewhere
     value: ${{ steps.run.outputs.own }}
+  run:
+    description: ID of the run with those jobs, for `result`
+    value: ${{ steps.run.outputs.run }}
 runs:
   using: composite
   steps:
@@ -25,5 +28,7 @@ runs:
         WORKFLOW: ${{ inputs.workflow }}
         JOBS: ${{ inputs.jobs }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        # The `run-name` that the workflow must have.
+        RUN_NAME: own-runner ${{ github.event.pull_request.number || github.ref_name }}
         SCRIPT: ${{ github.action_path }}/../../scripts/own_runner.py
       run: python3 -I "$SCRIPT" route >> "$GITHUB_OUTPUT"

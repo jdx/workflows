@@ -28,6 +28,8 @@ from concurrent.futures import ThreadPoolExecutor
 DEADLINE = 90
 # What GitHub may take to show that a job has started.
 MARGIN = 25
+# How long `cleanup` waits for jobs that still work.
+CLEANUP = 600
 
 
 def api(path):
@@ -56,40 +58,47 @@ def admitted(job):
     )
 
 
-def own_run(repo, sha, event, since=0):
-    """The newest run of the workflow for this commit that isn't from an older event."""
-    query = urllib.parse.urlencode({"head_sha": sha, "event": event})
+def own_run(repo):
+    """The run on our machines that belongs to the run this is called from.
+
+    Two pull requests can have the same commit, so the run's name has to match too. An
+    earlier event of the same pull request has the same name, but is older.
+    """
+    ci = api(f"repos/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+    since = epoch(ci["created_at"]) - 60
+    query = urllib.parse.urlencode(
+        {"head_sha": os.environ["HEAD_SHA"], "event": os.environ["GITHUB_EVENT_NAME"]}
+    )
     runs = api(f"repos/{repo}/actions/workflows/{workflow()}/runs?{query}")["workflow_runs"]
-    runs = [run for run in runs if epoch(run["created_at"]) >= since]
+    runs = [
+        run
+        for run in runs
+        if run["display_title"] == os.environ["RUN_NAME"] and epoch(run["created_at"]) >= since
+    ]
     return max(runs, key=lambda run: run["created_at"], default=None)
 
 
-def own_jobs(repo, run):
-    jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+def own_jobs(repo, run_id):
+    jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
     return {job["name"]: job for job in jobs}
 
 
-def find_run():
-    """The run on our machines that belongs to the run this is called from."""
-    repo = os.environ["GITHUB_REPOSITORY"]
-    ci = api(f"repos/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
-    since = epoch(ci["created_at"]) - 60
-    return repo, own_run(repo, os.environ["HEAD_SHA"], os.environ["GITHUB_EVENT_NAME"], since)
-
-
 def route(names):
-    repo, run = find_run()
+    """The jobs that our machines took, and the ID of their run."""
+    repo = os.environ["GITHUB_REPOSITORY"]
+    run = own_run(repo)
     for _ in range(3):
         if run:
             break
         time.sleep(5)
-        repo, run = find_run()
+        run = own_run(repo)
     if not run:
-        return []
+        print(f"No run named {os.environ['RUN_NAME']!r} of {workflow()}", file=sys.stderr)
+        return [], ""
     end = epoch(run["run_started_at"]) + DEADLINE + MARGIN
     while True:
         late = time.time() > end
-        jobs = own_jobs(repo, run)
+        jobs = own_jobs(repo, run["id"])
         taken = [name for name in names if name in jobs and admitted(jobs[name])]
         open_ = [
             name
@@ -98,17 +107,13 @@ def route(names):
             and (name not in jobs or jobs[name]["status"] != "completed")
         ]
         if late or not open_:
-            return taken
+            return taken, run["id"]
         time.sleep(5)
 
 
-def result(names):
-    repo, run = find_run()
-    if not run:
-        print(f"The run of {workflow()} is gone. Repeat all jobs of this run.")
-        return False
+def result(names, run_id):
     while True:
-        jobs = own_jobs(repo, run)
+        jobs = own_jobs(os.environ["GITHUB_REPOSITORY"], run_id)
         if all(name in jobs and jobs[name]["status"] == "completed" for name in names):
             break
         time.sleep(15)
@@ -124,19 +129,30 @@ def result(names):
 
 
 def cleanup():
-    """Cancels the runs for a commit in which nothing works, only waits."""
+    """Cancels the runs for a commit in which nothing works, only waits.
+
+    A job that starts after the deadline is refused, so none of those can be needed. Jobs
+    that still work get a few minutes to end, because the others in their run wait on.
+    """
     repo = os.environ["GITHUB_REPOSITORY"]
-    sha = os.environ["HEAD_SHA"]
-    path = f"repos/{repo}/actions/workflows/{workflow()}/runs?head_sha={sha}"
-    for run in api(path)["workflow_runs"]:
-        if run["status"] == "completed":
-            continue
-        if any(job["status"] == "in_progress" for job in own_jobs(repo, run).values()):
-            continue
-        print(f"Cancelling {run['html_url']}")
-        cancel = f"repos/{repo}/actions/runs/{run['id']}/cancel"
-        # It may have ended in the meantime.
-        subprocess.run(["gh", "api", "-X", "POST", cancel], check=False)
+    path = f"repos/{repo}/actions/workflows/{workflow()}/runs?head_sha={os.environ['HEAD_SHA']}"
+    give_up = time.time() + CLEANUP
+    while True:
+        runs = [run for run in api(path)["workflow_runs"] if run["status"] != "completed"]
+        for run in list(runs):
+            if time.time() <= epoch(run["run_started_at"]) + DEADLINE + MARGIN:
+                continue
+            jobs = own_jobs(repo, run["id"]).values()
+            if any(job["status"] == "in_progress" for job in jobs):
+                continue
+            print(f"Cancelling {run['html_url']}")
+            cancel = f"repos/{repo}/actions/runs/{run['id']}/cancel"
+            # It may have ended in the meantime.
+            subprocess.run(["gh", "api", "-X", "POST", cancel], check=False)
+            runs.remove(run)
+        if not runs or time.time() > give_up:
+            return
+        time.sleep(30)
 
 
 def minutes(values):
@@ -152,7 +168,7 @@ def all_runs(repo, name, since):
             f"?created=>={since}&per_page=100&page={page}"
         )["workflow_runs"]
         with ThreadPoolExecutor(8) as pool:
-            yield from zip(runs, pool.map(lambda run: own_jobs(repo, run), runs))
+            yield from zip(runs, pool.map(lambda run: own_jobs(repo, run["id"]), runs))
         if len(runs) < 100:
             return
         page += 1
@@ -178,6 +194,9 @@ def report(repo, days, own_name, other_name):
                 add(name, "own", job)
                 continue
             deadline = epoch(run["run_started_at"]) + DEADLINE
+            # A newer commit came before the machine had answered.
+            if job["conclusion"] == "cancelled" and epoch(job["completed_at"]) <= deadline:
+                continue
             started = job.get("runner_name") and epoch(job["started_at"]) <= deadline
             count[name]["refused" if started else "late"] += 1
     for _, jobs in all_runs(repo, other_name, since):
@@ -212,9 +231,10 @@ def main():
     parsed.add_argument("--other", default="ci.yml", help="workflow with the fallback")
     args = parser.parse_args()
     if args.command == "route":
-        print(f"own={json.dumps(route(os.environ['JOBS'].split()))}")
+        own, run_id = route(os.environ["JOBS"].split())
+        print(f"own={json.dumps(own)}\nrun={run_id}")
     elif args.command == "result":
-        sys.exit(0 if result(json.loads(os.environ["JOBS"])) else 1)
+        sys.exit(0 if result(json.loads(os.environ["JOBS"]), os.environ["RUN"]) else 1)
     elif args.command == "cleanup":
         cleanup()
     else:
