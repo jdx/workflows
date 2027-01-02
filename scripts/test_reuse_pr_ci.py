@@ -34,6 +34,7 @@ class Find(unittest.TestCase):
             head_commit=dict(id=SHA, tree_id="tree"),
         )
         self.pr = dict(
+            number=8,
             merged_at="2027-01-01T10:00:00Z",
             merge_commit_sha=SHA,
             head=dict(sha=HEAD, ref="fix", repo=dict(full_name=REPO)),
@@ -114,6 +115,10 @@ class Find(unittest.TestCase):
     def test_run_of_a_fork_with_the_same_head(self):
         self.run_data["head_repository"] = dict(full_name="someone/hk")
         self.assert_full("no run")
+
+    def test_run_of_another_pull_request_with_the_same_head(self):
+        self.run_data["referenced_workflows"][0]["ref"] = "refs/pull/9/merge"
+        self.assert_full("another pull request")
 
     def test_release(self):
         self.pr["head"]["ref"] = "release/1.2.3"

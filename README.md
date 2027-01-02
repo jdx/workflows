@@ -251,7 +251,8 @@ all of this is true:
 - The newest run of the same workflow for the pull request's head tested exactly
   the tree that is now on `main`. That covers the workflow files too. GitHub records
   the tested merge commit for runs that call a reusable workflow of their own
-  repository. For others only a branch that was up to date with `main` counts.
+  repository. For others only a branch that was up to date with `main` counts, and
+  the action takes `main` for the base of the run, which GitHub doesn't record.
   The pull request's jobs have to use the default checkout: the action can't see
   a `ref` that they pass to `actions/checkout`.
 - Every job in `jobs` passed there. Name the gate (`maintainer / final`), not the

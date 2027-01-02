@@ -35,18 +35,20 @@ def merged_pull(get, sha, sleep):
     raise Full("no pull request was merged as this commit")
 
 
-def tested_tree(get, repo, run, before):
+def tested_tree(get, repo, run, number, before):
     """The tree that a default checkout in the run got, from GitHub's records."""
     prefix = f"{repo}/.github/workflows/"
     # A reusable workflow of the repository itself is read from the merge
     # commit that the run tested.
     for used in run.get("referenced_workflows") or []:
-        if used["path"].startswith(prefix) and re.fullmatch(
-            r"refs/pull/\d+/merge", used.get("ref") or ""
-        ):
+        ref = used.get("ref") or ""
+        if used["path"].startswith(prefix) and re.fullmatch(r"refs/pull/\d+/merge", ref):
+            if ref != f"refs/pull/{number}/merge":
+                raise Full("the run was for another pull request")
             return get(f"git/commits/{used['sha']}")["tree"]["sha"]
     # Without one only the head is known. The run tested its tree if the head
-    # already had everything that was on main until now.
+    # already had everything that was on main until now. This takes main for the
+    # base of the run, which GitHub doesn't record.
     if get(f"compare/{before}...{run['head_sha']}?per_page=1")["behind_by"]:
         raise Full("the branch was behind main")
     return run["head_commit"]["tree_id"]
@@ -91,7 +93,7 @@ def find(env, event, jobs, read=api, sleep=time.sleep):
     if not runs:
         raise Full("the pull request has no run of this workflow")
     run = runs[0]  # the newest
-    if tested_tree(get, repo, run, event["before"]) != event["head_commit"]["tree_id"]:
+    if tested_tree(get, repo, run, pr["number"], event["before"]) != event["head_commit"]["tree_id"]:
         raise Full("the pull request tested another tree")
 
     # The latest attempt of every job. Ask for the jobs, not the conclusion of
