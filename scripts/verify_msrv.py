@@ -19,7 +19,7 @@ PILOTS = {
     "jdx/fnox": (1078762196, 199045587),
 }
 MAIN = "refs/heads/main"
-MSRV = "trusted / msrv"
+MSRV = "maintainer / msrv"
 
 
 def successful_run(get, event, sha, workflow):
@@ -103,7 +103,7 @@ def verify(env, event, now, read=api):
     policy = json.loads(base64.b64decode(file["content"]))
     require(
         policy["repository"] == repo
-        and {MSRV, "final", "trusted / final"}
+        and {MSRV, "final", "maintainer / final"}
         <= set(policy["required"]) - set(policy["skipped"]),
         "policy",
     )

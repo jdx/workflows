@@ -1,10 +1,10 @@
 """Required runner and step evidence from the reviewed workflows."""
 
-MAC_BUILD = "trusted / build (macos-latest)"
-WIN_BUILD = "trusted / build-windows"
-WIN = "trusted / ci-windows"
-MAC1 = "trusted / ci-hosted-bats (macos-latest, shard 1/2)"
-MAC2 = "trusted / ci-hosted-bats (macos-latest, shard 2/2)"
+MAC_BUILD = "maintainer / build (macos-latest)"
+WIN_BUILD = "maintainer / build-windows"
+WIN = "maintainer / ci-windows"
+MAC1 = "maintainer / ci-hosted-bats (macos-latest, shard 1/2)"
+MAC2 = "maintainer / ci-hosted-bats (macos-latest, shard 2/2)"
 MAC_RUNNER = "namespace-profile-endev-macos-arm64;overrides.cache-tag=hk-macos"
 LIB = "mise run test:bats:libgit2"
 NOGIT = "mise run test:bats:nogit"
@@ -32,12 +32,12 @@ CONTRACT = {
 
 
 FNOX = {
-    "trusted / msrv": (
+    "maintainer / msrv": (
         "namespace-profile-endev-linux-amd64;overrides.cache-tag=cache",
         ("Install system dependencies", "Run cargo msrv verify"),
         set(),
     ),
-    "trusted / no-default-features": (
+    "maintainer / no-default-features": (
         "namespace-profile-endev-linux-amd64;overrides.cache-tag=fnox-linux",
         (
             "Install Rust components",
