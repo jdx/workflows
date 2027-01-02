@@ -270,6 +270,3 @@ full run. Therefore:
   when the cache was an exact hit.
 - Let the gate of the run on `main` accept a skipped job only when `run` is set.
 - Never pass `run` to a release. It tests its own commit in full.
-
-`verify-msrv` is the narrower pilot that this replaces, with the offline comparison
-in `scripts/observe_ci.py`. Both go away once hk and fnox have moved.
