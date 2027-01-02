@@ -9,10 +9,11 @@ import reuse_pr_ci
 from reuse_pr_ci import Full, find
 
 REPO = "jdx/hk"
-SHA, HEAD, MERGE = "a" * 40, "b" * 40, "c" * 40
+SHA, HEAD, MERGE, BASE = "a" * 40, "b" * 40, "c" * 40, "e" * 40
 GATE = "maintainer / final"
 PULLS = f"commits/{SHA}/pulls"
 RUNS = f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD}&per_page=5"
+COMPARE = f"compare/{BASE}...{HEAD}?per_page=1"
 JOBS = "actions/runs/7/jobs?per_page=100"
 
 
@@ -28,6 +29,7 @@ class Find(unittest.TestCase):
         )
         self.event = dict(
             forced=False,
+            before=BASE,
             repository=dict(default_branch="main"),
             head_commit=dict(id=SHA, tree_id="tree"),
         )
@@ -125,9 +127,14 @@ class Find(unittest.TestCase):
         self.run_data["referenced_workflows"] = [
             dict(path="jdx/workflows/.github/workflows/x.yml@v1", sha=MERGE)
         ]
+        self.routes[COMPARE] = dict(behind_by=0)
         self.assert_full("another tree")
         self.run_data["head_commit"]["tree_id"] = "tree"
         self.assertEqual(self.find(), 7)
+        # The same tree, but the run may have tested it with a change on main
+        # that has been reverted since.
+        self.routes[COMPARE] = dict(behind_by=2)
+        self.assert_full("behind main")
 
     def test_gate_must_have_passed(self):
         for conclusion in ("failure", "cancelled", "skipped", None):

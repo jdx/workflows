@@ -252,6 +252,8 @@ all of this is true:
   the tree that is now on `main`. That covers the workflow files too. GitHub records
   the tested merge commit for runs that call a reusable workflow of their own
   repository. For others only a branch that was up to date with `main` counts.
+  The pull request's jobs have to use the default checkout: the action can't see
+  a `ref` that they pass to `actions/checkout`.
 - Every job in `jobs` passed there. Name the gate (`maintainer / final`), not the
   required check: that one also passes when only the documentation was tested.
 - It is the first attempt. "Re-run all jobs" on the run on `main` runs everything.
