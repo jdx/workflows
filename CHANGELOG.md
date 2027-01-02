@@ -2,6 +2,12 @@
 
 ---
 
+## [1.10.0](https://github.com/jdx/workflows/compare/v1.9.0...v1.10.0) - 2027-01-02
+
+### Added
+
+- Run jobs on our own machines first ([#82](https://github.com/jdx/workflows/pull/82))
+
 ## [1.9.0](https://github.com/jdx/workflows/compare/v1.8.1...v1.9.0) - 2027-01-02
 
 ### Added
