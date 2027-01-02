@@ -1,11 +1,11 @@
 name: Verify MSRV evidence
-description: Check a trusted hk squash against the PR run and the preceding full main run
+description: Check a trusted hk or fnox squash against the PR run and the preceding full main run
 outputs:
   platforms:
     description: Main SHA only with additional evidence for both hosted macOS shards and Windows tests
     value: ${{ steps.verify.outputs.platforms }}
   verified:
-    description: The current main SHA only when the PR MSRV result can be reused
+    description: The current main SHA only when MSRV (and no-default-features on fnox) can be reused
     value: ${{ steps.verify.outputs.verified }}
 runs:
   using: composite

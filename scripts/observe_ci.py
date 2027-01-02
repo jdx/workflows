@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-import hk_platforms
+import job_evidence
 
 
 def require(condition, reason):
@@ -133,6 +133,11 @@ def observe(policy, run_id, read=api):
     after = jobs(get, main)
     require(set(before) == set(after), "main coverage")
     results = {}
+    contract = (
+        job_evidence.CONTRACT
+        if repo == "jdx/hk"
+        else (job_evidence.FNOX if policy.get("fnox_rust") is True else {})
+    )
     for name, step in policy["observe"].items():
         prior, actual = before[name], after[name]
         require(
@@ -140,22 +145,22 @@ def observe(policy, run_id, read=api):
             and [s["conclusion"] for s in prior["steps"] if s["name"] == step]
             == ["success"]
             and (
-                name in hk_platforms.CONTRACT
+                name in contract
                 or all(s["conclusion"] == "success" for s in prior["steps"])
             ),
             "PR steps",
         )
-        if name in hk_platforms.CONTRACT:
-            expected = hk_platforms.signature(
+        if name in contract:
+            expected = job_evidence.signature(
                 run, name, prior, run["referenced_workflows"][0]["sha"]
             )
             if actual["conclusion"] == "success":
                 require(
-                    expected == hk_platforms.signature(main, name, actual, sha),
+                    expected == job_evidence.signature(main, name, actual, sha),
                     "platform drift",
                 )
         require(actual["conclusion"] != "skipped", "no main control")
-        if actual["conclusion"] == "success" and name not in hk_platforms.CONTRACT:
+        if actual["conclusion"] == "success" and name not in contract:
 
             def signature(job, commit):
                 checkout = f"Verify MSRV checkout {commit}"
@@ -174,13 +179,13 @@ def observe(policy, run_id, read=api):
             )
         duration = timestamp(actual["completed_at"]) - timestamp(actual["started_at"])
         seconds = duration.total_seconds()
-        if name == hk_platforms.WIN and actual["conclusion"] == "success":
+        if name == job_evidence.WIN and actual["conclusion"] == "success":
             seconds = sum(
                 (
                     timestamp(s["completed_at"]) - timestamp(s["started_at"])
                 ).total_seconds()
                 for s in actual["steps"]
-                if s["name"] in hk_platforms.WINDOWS_TESTS
+                if s["name"] in job_evidence.WINDOWS_TESTS
             )
         results[name] = dict(
             runner_seconds=seconds,

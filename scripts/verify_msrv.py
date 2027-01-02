@@ -10,22 +10,25 @@ import time
 
 # The composite runs in isolated mode, importing only from the pinned action.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hk_platforms import CONTRACT, MAC1, MAC2, signature  # noqa: E402
+from job_evidence import CONTRACT, FNOX, MAC1, MAC2, signature  # noqa: E402
 from observe_ci import api, jobs, require, timestamp, trusted_pr, verify_run  # noqa: E402
 
-REPO = "jdx/hk"
-WORKFLOW = 140491853
+# Repository and ci.yml IDs are paired. Never take either from the policy.
+PILOTS = {
+    "jdx/hk": (922514152, 140491853),
+    "jdx/fnox": (1078762196, 199045587),
+}
 MAIN = "refs/heads/main"
 MSRV = "trusted / msrv"
 
 
-def successful_run(get, event, sha):
+def successful_run(get, event, sha, workflow):
     path = f"actions/workflows/ci.yml/runs?event={event}&head_sha={sha}&per_page=2"
     data = get(path)
     require(data["total_count"] == 1, "ambiguous run")
     (run,) = data["workflow_runs"]
     require(
-        run["workflow_id"] == WORKFLOW
+        run["workflow_id"] == workflow
         and run["head_sha"] == sha
         and run["status"] == "completed"
         and run["conclusion"] == "success"
@@ -59,16 +62,17 @@ def check_steps(run, rows, tested):
 
 
 def verify(env, event, now, read=api):
+    repo = env["GITHUB_REPOSITORY"]
+    repository_id, workflow = PILOTS[repo]
     sha, base = env["GITHUB_SHA"], event["before"]
     require(
         env["GITHUB_EVENT_NAME"] == "push"
-        and env["GITHUB_REPOSITORY"] == REPO
         and env["GITHUB_REF"] == event["ref"] == MAIN
         and env["REF_PROTECTED"] == "true"
         and env["GITHUB_RUN_ATTEMPT"] == "1"
         and env["GITHUB_ACTOR"] == env["TRIGGERING_ACTOR"] == "jdx"
         and event["sender"]["id"] == 216188
-        and event["repository"]["id"] == 922514152
+        and event["repository"]["id"] == repository_id
         and event["forced"] is False
         and event["created"] is False
         and event["deleted"] is False
@@ -78,12 +82,12 @@ def verify(env, event, now, read=api):
     )
 
     def get(path):
-        return read(f"repos/{REPO}/{path}")
+        return read(f"repos/{repo}/{path}")
 
     main = get(f"actions/runs/{int(env['GITHUB_RUN_ID'])}")
     created = timestamp(main["created_at"])
     require(
-        main["workflow_id"] == WORKFLOW
+        main["workflow_id"] == workflow
         and main["path"] == ".github/workflows/ci.yml"
         and main["run_attempt"] == 1
         and main["event"] == "push"
@@ -98,7 +102,7 @@ def verify(env, event, now, read=api):
     require(file["sha"] == get(policy_path + base)["sha"], "policy changed")
     policy = json.loads(base64.b64decode(file["content"]))
     require(
-        policy["repository"] == REPO
+        policy["repository"] == repo
         and {MSRV, "final", "trusted / final"}
         <= set(policy["required"]) - set(policy["skipped"]),
         "policy",
@@ -109,7 +113,7 @@ def verify(env, event, now, read=api):
         all(blobs[name] == value for name, value in policy["workflows"].items()),
         "control workflow drift",
     )
-    run, before, pr, pushed = trusted_pr(get, policy, sha, WORKFLOW, main["created_at"])
+    run, before, pr, pushed = trusted_pr(get, policy, sha, workflow, main["created_at"])
     require(
         pushed["parents"][0]["sha"] == base
         and pushed["verification"]["verified"] is True
@@ -121,13 +125,12 @@ def verify(env, event, now, read=api):
         "signed owner merge",
     )
     tested = run["referenced_workflows"][0]["sha"]
-    check_steps(run, before, tested)
 
     # A skipped parent cannot sponsor another skip. This also forces full CI
     # after a quiet week without introducing another scheduled workflow.
-    control = successful_run(get, "push", base)
+    control = successful_run(get, "push", base, workflow)
     require(
-        verify_run(control, REPO, "push", MAIN) == base
+        verify_run(control, repo, "push", MAIN) == base
         and now - timedelta(days=7)
         <= timestamp(control["created_at"])
         <= timestamp(control["updated_at"])
@@ -136,16 +139,24 @@ def verify(env, event, now, read=api):
     )
     previous = jobs(get, control)
     require(previous["final"]["conclusion"] == "success", "control final")
-    check_steps(control, previous, base)
 
     platforms = policy.get("platforms") is True
-    if platforms:
-        for name in CONTRACT:
-            require(
-                signature(run, name, before[name], tested)
-                == signature(control, name, previous[name], base),
-                "platform drift",
-            )
+    if repo == "jdx/fnox":
+        require(policy.get("fnox_rust") is True and not platforms, "fnox opt-in")
+        contract = FNOX
+        names = tuple(FNOX)
+    else:
+        check_steps(run, before, tested)
+        check_steps(control, previous, base)
+        contract = CONTRACT if platforms else {}
+        # Windows can decide only after cache restore. Don't count it here.
+        names = (MSRV, MAC1, MAC2) if platforms else (MSRV,)
+    for name in contract:
+        require(
+            signature(run, name, before[name], tested)
+            == signature(control, name, previous[name], base),
+            "job drift",
+        )
 
     reviews = get(f"pulls/{pr['number']}/reviews?per_page=100")
     require(
@@ -154,15 +165,13 @@ def verify(env, event, now, read=api):
         "review state",
     )
     for original in (control, run):
-        latest = successful_run(get, original["event"], original["head_sha"])
+        latest = successful_run(get, original["event"], original["head_sha"], workflow)
         require(
             latest["id"] == original["id"]
             and latest["updated_at"] == original["updated_at"],
             "run race",
         )
     require(get("git/ref/heads/main")["object"]["sha"] == sha, "main advanced")
-    # Windows can decide only after cache restore. Don't count it here.
-    names = (MSRV, MAC1, MAC2) if platforms else (MSRV,)
     seconds = sum(
         (
             timestamp(previous[name]["completed_at"])
@@ -190,6 +199,8 @@ def main():
         if platforms
         else "MSRV"
     )
+    if os.environ["GITHUB_REPOSITORY"] == "jdx/fnox":
+        scope = "MSRV and no-default-features"
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(
             f"{scope} verified from PR run {source}. Main control {control} took {seconds:.1f}s. "
