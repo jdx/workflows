@@ -2,6 +2,12 @@
 
 ---
 
+## [1.9.0](https://github.com/jdx/workflows/compare/v1.8.1...v1.9.0) - 2027-01-02
+
+### Added
+
+- Reuse pull request CI results on main ([#79](https://github.com/jdx/workflows/pull/79))
+
 ## [1.8.1](https://github.com/jdx/workflows/compare/v1.8.0...v1.8.1) - 2027-01-02
 
 ### Fixed
