@@ -132,6 +132,17 @@ a mise task on mise's pull request branches and commits the paths it wrote,
 so that mise keeps updating the branch. The task runs without the token that
 makes the commit. See the workflow's header comment for the caller setup.
 
+For Octroi, pass `octroi: true` instead of a secret, set `OCTROI_URL` in
+the caller and grant the call only `contents: read` and `id-token: write`.
+The commit job inherits those permissions. The generator only gets read
+access to contents. Bind the `upgrade-fixup` rule to the caller workflow,
+the exact reusable workflow ref, push events and `contents: write`.
+For grouped updates, restrict the rule to `refs/heads/mise/upgrade-*`.
+For ungrouped updates, use the exact ref `refs/heads/mise/upgrade`.
+Match `on.push.branches` to the rule. List generated files in the reusable
+workflow's `with.paths` input. Leave `on.push.paths` unset so a push that
+only changes a manifest or lockfile still regenerates those files.
+
 ## Shared update rules
 
 `upgrade-prs.toml` holds the `[upgrade_prs]` groups that jdx's repositories
