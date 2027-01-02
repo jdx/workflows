@@ -77,6 +77,13 @@ class UpgradeFixupTest(unittest.TestCase):
         (self.runner / "fixup/changes.json").write_text(json.dumps(changes))
         return self.run_step("Commit the files", paths)
 
+    def test_publishing_credential_is_required(self):
+        script = step_script("Check the publishing credential")
+        for value in ("true", "false", ""):
+            with self.subTest(value=value):
+                result = subprocess.run(["bash", "-e", "-c", script], env={"HAS_TOKEN": value}, capture_output=True)
+                self.assertEqual(result.returncode == 0, value == "true")
+
     def test_commits_only_the_changes_under_paths(self):
         self.write("cli.kdl", "two\n")
         self.write("docs/cli/new page.md", "new\n")

@@ -1,0 +1,5 @@
+min_version = "2026.12.23"
+
+[upgrade_prs]
+extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
+schedule = "friday"
