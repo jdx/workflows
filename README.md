@@ -9,6 +9,7 @@ Reusable GitHub Actions workflows and composite actions shared by jdx repositori
 | `.github/workflows/upgrade-fixup.yml` | Regenerates files on the pull requests `mise upgrade --pr` opens |
 | `retry/action.yml` | Composite action that retries a command on failure or timeout (replaces `nick-fields/retry`) |
 | `gpg-import/action.yml` | Composite action that imports a GPG key and configures git signing (replaces `crazy-max/ghaction-import-gpg`) |
+| `reuse-pr-ci/action.yml` | Composite action that finds the pull request run that already tested the tree just pushed to `main` |
 | `upgrade-prs.toml` | Shared rules for the update pull requests `mise upgrade --pr` opens |
 
 Each workflow's header comment shows the caller setup.
@@ -212,83 +213,60 @@ entire configure --local --checkpoint-remote github:<you>/<private-repo>
 
 Both write `.entire/settings.local.json`, which is not committed.
 
-## Replay main CI
+## reuse-pr-ci
 
-Use Python 3.10+ and authenticated gh with a reviewed policy from a local checkout
-and the numeric Actions run ID of a completed main push.
+A squash merge usually puts a tree on `main` that its pull request has already
+tested. `reuse-pr-ci/action.yml` finds that run, so that the push to `main` can skip
+the jobs that would repeat it. Give it the job that gates the ones to skip, and
+call it in a job that runs anyway:
 
-```sh
-python3 scripts/observe_ci.py ../hk/.github/ci-observe.json 53208510000
+```yaml
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.reuse.outputs.run }}
+    steps:
+      - id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: jdx/workflows/reuse-pr-ci@v1
+        with:
+          jobs: maintainer / final
+
+  test:
+    needs: changes
+    if: ${{ !needs.changes.outputs.reuse }}
 ```
 
-The observer reads public GitHub metadata and always reports full CI. It never
-executes the checkout or changes a check. The policy pins Git blob IDs for
-ci.yml, ci-impl.yml and actions.lock, enumerates the entire trusted job set
-(including skips) and names the key step in each monitored job. Review the
-checkout ref, event conditions, matrix, secrets and side effects again before
-updating those IDs. fnox can observe MSRV and no-default-features. hk can also observe hosted macOS Bats and Windows tests.
+`run` is the ID of the pull request's run. It is empty, and everything runs, unless
+all of this is true:
 
-For each distinct main run, count possible_false_reuse when the corresponding
-main job did not pass. Investigate cancellation separately. Sum runner_seconds
-for passing matches as potential elapsed job time, without billing multipliers.
-Keep inconclusive runs in the denominator. Actual avoided time is always zero.
+- The push to the default branch is the merge of a pull request from the same
+  repository, never a fork. Merges of `release/` branches run everything.
+- The newest run of the same workflow for the pull request's head tested exactly
+  the tree that is now on `main`. That covers the workflow files too. GitHub records
+  the tested merge commit for runs that call a reusable workflow of their own
+  repository. For others only a branch that was up to date with `main` counts.
+- Every job in `jobs` passed there. Name the gate (`maintainer / final`), not the
+  required check: that one also passes when only the documentation was tested.
+- It is the first attempt. "Re-run all jobs" on the run on `main` runs everything.
 
-The referenced local workflow SHA identifies the synthetic merge whose default
-checkout these workflow revisions use. This is retrospective evidence. It does
-not attest the workspace, establish approval or prove the push event's before
-SHA. Never wire this report into final. A live gate needs independent evidence
-of those facts, protection against reruns during verification and full controls.
+It takes four API requests with the workflow's own token, and a few seconds.
 
-## Live MSRV pilot
+The result says nothing about what has changed outside the tree since, such as a
+new compiler or a broken download, so a broken `main` can look green until the next
+full run. Therefore:
 
-Only hk and fnox can use `verify-msrv`. Pin the composite action to a reviewed commit
-in the classification job. It needs read access to actions, contents and pull
-requests. Run it only on protected main pushes with a one-minute timeout and
-`continue-on-error: true`. Accept its output only on step success, only when
-`verified` equals the current SHA, and only on the original attempt. Otherwise
-run MSRV. Never pass that decision into a release call.
+- Keep the jobs on `main` that do more than test: those that save caches which pull
+  requests only read, and those that publish. Skip the tests in them, or the build
+  when the cache was an exact hit.
+- Let the gate of the run on `main` accept a skipped job only when `run` is set.
+- Never pass `run` to a release. It tests its own commit in full.
 
-The action reads GitHub metadata without checking out code. It checks a
-single GitHub-signed squash merged by the owner, rejecting requested changes
-and ambiguous reviews. Both pilots require an owner merge. It grants no
-approval and cannot serve as a separate reviewer or passkey check.
-
-The pinned MSRV workflow must verify its clean checkout against GITHUB_SHA
-and include it in the verification step name. Both workflow blobs, the
-Actions lock and the reviewed policy must agree across the push. A complete
-trusted PR run must match the synthetic merge and job manifest. The previous
-main push must have passed MSRV in full within a week, so consecutive skips
-cannot qualify. A fresh query checks the PR attempt and main tip before the
-decision. Later reruns cannot revoke an already made decision.
-
-The job summary estimates net seconds using that preceding control. Replay
-full controls with the observer above to detect disagreements. An intentionally
-skipped job has no control measurement. Remove the caller input to disable reuse.
-
-### Optional hk platform checks
-
-Set `"platforms": true` in the reviewed policy and use the separate `platforms`
-output under the same guards as `verified`. A missing output requires full
-platform CI. The verifier checks the PR and the previous main control for
-both builds and all three test jobs. Each must verify its checkout and use
-the reviewed workflow's same-run artifact path. The verifier reads metadata
-only. It never imports a PR binary into main or asserts byte-identical builds.
-
-Omit only the two hosted macOS Bats rows. Keep Linux, timing uploads, builds
-and cache writes. On Windows keep setup and run both test steps unless the
-main job also reports an exact mbx cache hit. The summary excludes Windows
-because cache status is unknown at classification time. On full controls the
-observer measures only Cargo and Pester seconds for Windows.
-
-### fnox Rust checks
-
-With `"fnox_rust": true`, the `verified` SHA covers both MSRV and the
-no-default-features job. Both the PR and previous main run must show a clean
-checkout with recursive submodules, matching runner labels, and all required
-steps in order, including Clippy, tests and the libudev linkage check.
-An older observation-only policy cannot authorize reuse. The hk platform
-output is unavailable to fnox.
-
-Keep the verifier before any checkout in the classification job. Pass its SHA
-only into the trusted main call. Keep Windows cache population, secret-bearing
-jobs, signing and release validation on their normal paths.
+`verify-msrv` is the narrower pilot that this replaces, with the offline comparison
+in `scripts/observe_ci.py`. Both go away once hk and fnox have moved.

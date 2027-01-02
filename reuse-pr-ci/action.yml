@@ -1,0 +1,23 @@
+name: Reuse pull request CI
+description: Find the pull request run that already tested the tree just pushed to the default branch, so that its jobs need not run again
+inputs:
+  jobs:
+    description: Names of the jobs that must have passed in the pull request's run, one per line, as GitHub shows them (`maintainer / final`). Name the job that gates the ones you skip
+    required: true
+  github-token:
+    description: Token with read access to actions, contents and pull requests
+    default: ${{ github.token }}
+outputs:
+  run:
+    description: ID of the pull request's run. Empty when the jobs have to run
+    value: ${{ steps.find.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        JOBS: ${{ inputs.jobs }}
+        SCRIPT: ${{ github.action_path }}/../scripts/reuse_pr_ci.py
+      run: timeout 60s python3 -I "$SCRIPT"
