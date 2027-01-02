@@ -2,6 +2,12 @@
 
 ---
 
+## [1.8.1](https://github.com/jdx/workflows/compare/v1.8.0...v1.8.1) - 2027-01-02
+
+### Fixed
+
+- Verify maintainer job names for hk and fnox ([#77](https://github.com/jdx/workflows/pull/77))
+
 ## [1.8.0](https://github.com/jdx/workflows/compare/v1.7.0...v1.8.0) - 2027-01-02
 
 ### Added
