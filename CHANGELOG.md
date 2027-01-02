@@ -2,6 +2,16 @@
 
 ---
 
+## [1.8.0](https://github.com/jdx/workflows/compare/v1.7.0...v1.8.0) - 2027-01-02
+
+### Added
+
+- Support Octroi for upgrade fixups and migrate updates to mise ([#73](https://github.com/jdx/workflows/pull/73))
+- Verify fnox MSRV and no-default-features checks ([#75](https://github.com/jdx/workflows/pull/75))
+- Verify hk macOS and Windows test evidence ([#72](https://github.com/jdx/workflows/pull/72))
+- Verify trusted MSRV evidence for the hk pilot ([#71](https://github.com/jdx/workflows/pull/71))
+- Replay trusted PR checks against completed main runs ([#69](https://github.com/jdx/workflows/pull/69))
+
 ## [1.7.0](https://github.com/jdx/workflows/compare/v1.6.0...v1.7.0) - 2027-01-01
 
 ### Added
