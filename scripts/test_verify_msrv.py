@@ -59,7 +59,7 @@ class Pilot(unittest.TestCase):
         fixture.synthetic["parents"][0]["sha"] = base
 
         policy = fixture.policy
-        policy.update(required=[MSRV, "trusted / final", "final"])
+        policy.update(required=[MSRV, "maintainer / final", "final"])
         content = base64.b64encode(json.dumps(policy).encode()).decode()
         for rev in (base, sha):
             routes[f"contents/.github/ci-observe.json?ref={rev}"] = dict(
@@ -87,7 +87,7 @@ class Pilot(unittest.TestCase):
             (fixture.after, self.control, base),
         ]:
             rows.update(total_count=4)
-            rows["jobs"].append(dict(name="trusted / final", conclusion="success"))
+            rows["jobs"].append(dict(name="maintainer / final", conclusion="success"))
             rows["jobs"][2].update(
                 name=MSRV,
                 run_id=run["id"],
@@ -116,6 +116,11 @@ class Pilot(unittest.TestCase):
 
     def test_verified_squash(self):
         self.assertEqual(self.check(), (1, 3, 60, False))
+
+    def test_hosted_msrv_is_not_maintainer_evidence(self):
+        self.job["name"] = "hosted / msrv"
+        with self.assertRaises(ValueError):
+            self.check()
 
     def platform_jobs(self):
         for path, file in self.routes.items():
@@ -236,7 +241,7 @@ class Pilot(unittest.TestCase):
             if key.startswith("contents/.github/ci-observe.json"):
                 policy = json.loads(base64.b64decode(file["content"]))
                 policy.update(repository="jdx/fnox", fnox_rust=True)
-                policy["required"].append("trusted / no-default-features")
+                policy["required"].append("maintainer / no-default-features")
                 file["content"] = base64.b64encode(json.dumps(policy).encode()).decode()
         for job, checkout in ((self.job, "b" * 40), (self.parent, "c" * 40)):
             rows = self.routes[
@@ -272,7 +277,7 @@ class Pilot(unittest.TestCase):
             hk.FNOX,
             {
                 MSRV: "Run cargo msrv verify",
-                "trusted / no-default-features": "Run tests without default features",
+                "maintainer / no-default-features": "Run tests without default features",
             },
         )
         self.assertEqual(set(replay()), set(hk.FNOX))
