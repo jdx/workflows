@@ -215,7 +215,7 @@ executes the checkout or changes a check. The policy pins Git blob IDs for
 ci.yml, ci-impl.yml and actions.lock, enumerates the entire trusted job set
 (including skips) and names the key step in each monitored job. Review the
 checkout ref, event conditions, matrix, secrets and side effects again before
-updating those IDs. fnox observes MSRV. hk can also observe hosted macOS Bats and Windows tests.
+updating those IDs. fnox can observe MSRV and no-default-features. hk can also observe hosted macOS Bats and Windows tests.
 
 For each distinct main run, count possible_false_reuse when the corresponding
 main job did not pass. Investigate cancellation separately. Sum runner_seconds
@@ -230,7 +230,7 @@ of those facts, protection against reruns during verification and full controls.
 
 ## Live MSRV pilot
 
-Only hk can use `verify-msrv`. Pin the composite action to a reviewed commit
+Only hk and fnox can use `verify-msrv`. Pin the composite action to a reviewed commit
 in the classification job. It needs read access to actions, contents and pull
 requests. Run it only on protected main pushes with a one-minute timeout and
 `continue-on-error: true`. Accept its output only on step success, only when
@@ -239,7 +239,7 @@ run MSRV. Never pass that decision into a release call.
 
 The action reads GitHub metadata without checking out code. It checks a
 single GitHub-signed squash merged by the owner, rejecting requested changes
-and ambiguous reviews. This uses hk's owner merge policy. It grants no
+and ambiguous reviews. Both pilots require an owner merge. It grants no
 approval and cannot serve as a separate reviewer or passkey check.
 
 The pinned MSRV workflow must verify its clean checkout against GITHUB_SHA
@@ -268,3 +268,16 @@ and cache writes. On Windows keep setup and run both test steps unless the
 main job also reports an exact mbx cache hit. The summary excludes Windows
 because cache status is unknown at classification time. On full controls the
 observer measures only Cargo and Pester seconds for Windows.
+
+### fnox Rust checks
+
+With `"fnox_rust": true`, the `verified` SHA covers both MSRV and the
+no-default-features job. Both the PR and previous main run must show a clean
+checkout with recursive submodules, matching runner labels, and all required
+steps in order, including Clippy, tests and the libudev linkage check.
+An older observation-only policy cannot authorize reuse. The hk platform
+output is unavailable to fnox.
+
+Keep the verifier before any checkout in the classification job. Pass its SHA
+only into the trusted main call. Keep Windows cache population, secret-bearing
+jobs, signing and release validation on their normal paths.

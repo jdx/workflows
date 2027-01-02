@@ -1,4 +1,4 @@
-"""Evidence for the reviewed, same-run hk build and test artifact paths."""
+"""Required runner and step evidence from the reviewed workflows."""
 
 MAC_BUILD = "trusted / build (macos-latest)"
 WIN_BUILD = "trusted / build-windows"
@@ -31,8 +31,32 @@ CONTRACT = {
 }
 
 
+FNOX = {
+    "trusted / msrv": (
+        "namespace-profile-endev-linux-amd64;overrides.cache-tag=cache",
+        ("Install system dependencies", "Run cargo msrv verify"),
+        set(),
+    ),
+    "trusted / no-default-features": (
+        "namespace-profile-endev-linux-amd64;overrides.cache-tag=fnox-linux",
+        (
+            "Install Rust components",
+            "Run clippy without default features",
+            "Run tests without default features",
+            "Check the binary does not link libudev",
+        ),
+        set(),
+    ),
+}
+
+
 def signature(run, name, job, checkout):
-    runner, required, skipped = CONTRACT[name]
+    if name in FNOX:
+        runner, required, skipped = FNOX[name]
+        checkout_step = "Check out fnox"
+    else:
+        runner, required, skipped = CONTRACT[name]
+        checkout_step = CHECKOUT
     if not (
         job["run_id"] == run["id"]
         and job["run_attempt"] == 1
@@ -50,7 +74,7 @@ def signature(run, name, job, checkout):
         expected = "skipped" if step["name"] in skipped else "success"
         if step["status"] != "completed" or step["conclusion"] != expected:
             raise ValueError("platform step result")
-    positions = [names.index(label) for label in (CHECKOUT, marker, *required)]
+    positions = [names.index(label) for label in (checkout_step, marker, *required)]
     if positions != sorted(positions):
         raise ValueError("platform step order")
     names[positions[1]] = "Verify platform checkout"
