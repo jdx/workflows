@@ -10,6 +10,7 @@ import time
 
 # The composite runs in isolated mode, importing only from the pinned action.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hk_platforms import CONTRACT, MAC1, MAC2, signature  # noqa: E402
 from observe_ci import api, jobs, require, timestamp, trusted_pr, verify_run  # noqa: E402
 
 REPO = "jdx/hk"
@@ -137,6 +138,15 @@ def verify(env, event, now, read=api):
     require(previous["final"]["conclusion"] == "success", "control final")
     check_steps(control, previous, base)
 
+    platforms = policy.get("platforms") is True
+    if platforms:
+        for name in CONTRACT:
+            require(
+                signature(run, name, before[name], tested)
+                == signature(control, name, previous[name], base),
+                "platform drift",
+            )
+
     reviews = get(f"pulls/{pr['number']}/reviews?per_page=100")
     require(
         len(reviews) < 100
@@ -151,30 +161,44 @@ def verify(env, event, now, read=api):
             "run race",
         )
     require(get("git/ref/heads/main")["object"]["sha"] == sha, "main advanced")
-    job = previous[MSRV]
-    seconds = (
-        timestamp(job["completed_at"]) - timestamp(job["started_at"])
-    ).total_seconds()
-    return run["id"], control["id"], seconds
+    # Windows can decide only after cache restore. Don't count it here.
+    names = (MSRV, MAC1, MAC2) if platforms else (MSRV,)
+    seconds = sum(
+        (
+            timestamp(previous[name]["completed_at"])
+            - timestamp(previous[name]["started_at"])
+        ).total_seconds()
+        for name in names
+    )
+    return run["id"], control["id"], seconds, platforms
 
 
 def main():
     start = time.monotonic()
     try:
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        source, control, seconds = verify(os.environ, event, datetime.now(timezone.utc))
+        source, control, seconds, platforms = verify(
+            os.environ, event, datetime.now(timezone.utc)
+        )
     except Exception as error:
         # Never forward arbitrary API response text as runner commands.
         print(f"Full MSRV required ({type(error).__name__})")
         return
     elapsed = time.monotonic() - start
+    scope = (
+        "MSRV and hosted macOS Bats (Windows excluded from estimate)"
+        if platforms
+        else "MSRV"
+    )
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(
-            f"MSRV verified from PR run {source}. Main control {control} took {seconds:.1f}s. "
+            f"{scope} verified from PR run {source}. Main control {control} took {seconds:.1f}s. "
             f"Verification took {elapsed:.1f}s. Estimated net {seconds - elapsed:.1f}s.",
             file=summary,
         )
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        if platforms:
+            print(f"platforms={os.environ['GITHUB_SHA']}", file=output)
         print(f"verified={os.environ['GITHUB_SHA']}", file=output)
 
 
