@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import subprocess
 
+import hk_platforms
+
 
 def require(condition, reason):
     if not condition:
@@ -137,11 +139,23 @@ def observe(policy, run_id, read=api):
             prior["conclusion"] == "success"
             and [s["conclusion"] for s in prior["steps"] if s["name"] == step]
             == ["success"]
-            and all(s["conclusion"] == "success" for s in prior["steps"]),
+            and (
+                name in hk_platforms.CONTRACT
+                or all(s["conclusion"] == "success" for s in prior["steps"])
+            ),
             "PR steps",
         )
+        if name in hk_platforms.CONTRACT:
+            expected = hk_platforms.signature(
+                run, name, prior, run["referenced_workflows"][0]["sha"]
+            )
+            if actual["conclusion"] == "success":
+                require(
+                    expected == hk_platforms.signature(main, name, actual, sha),
+                    "platform drift",
+                )
         require(actual["conclusion"] != "skipped", "no main control")
-        if actual["conclusion"] == "success":
+        if actual["conclusion"] == "success" and name not in hk_platforms.CONTRACT:
 
             def signature(job, commit):
                 checkout = f"Verify MSRV checkout {commit}"
@@ -159,8 +173,17 @@ def observe(policy, run_id, read=api):
                 "step drift",
             )
         duration = timestamp(actual["completed_at"]) - timestamp(actual["started_at"])
+        seconds = duration.total_seconds()
+        if name == hk_platforms.WIN and actual["conclusion"] == "success":
+            seconds = sum(
+                (
+                    timestamp(s["completed_at"]) - timestamp(s["started_at"])
+                ).total_seconds()
+                for s in actual["steps"]
+                if s["name"] in hk_platforms.WINDOWS_TESTS
+            )
         results[name] = dict(
-            runner_seconds=duration.total_seconds(),
+            runner_seconds=seconds,
             main_result=actual["conclusion"],
             possible_false_reuse=actual["conclusion"] != "success",
         )

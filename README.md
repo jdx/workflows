@@ -215,7 +215,7 @@ executes the checkout or changes a check. The policy pins Git blob IDs for
 ci.yml, ci-impl.yml and actions.lock, enumerates the entire trusted job set
 (including skips) and names the key step in each monitored job. Review the
 checkout ref, event conditions, matrix, secrets and side effects again before
-updating those IDs. Only the MSRV job is under observation in hk and fnox.
+updating those IDs. fnox observes MSRV. hk can also observe hosted macOS Bats and Windows tests.
 
 For each distinct main run, count possible_false_reuse when the corresponding
 main job did not pass. Investigate cancellation separately. Sum runner_seconds
@@ -253,3 +253,18 @@ decision. Later reruns cannot revoke an already made decision.
 The job summary estimates net seconds using that preceding control. Replay
 full controls with the observer above to detect disagreements. An intentionally
 skipped job has no control measurement. Remove the caller input to disable reuse.
+
+### Optional hk platform checks
+
+Set `"platforms": true` in the reviewed policy and use the separate `platforms`
+output under the same guards as `verified`. A missing output requires full
+platform CI. The verifier checks the PR and the previous main control for
+both builds and all three test jobs. Each must verify its checkout and use
+the reviewed workflow's same-run artifact path. The verifier reads metadata
+only. It never imports a PR binary into main or asserts byte-identical builds.
+
+Omit only the two hosted macOS Bats rows. Keep Linux, timing uploads, builds
+and cache writes. On Windows keep setup and run both test steps unless the
+main job also reports an exact mbx cache hit. The summary excludes Windows
+because cache status is unknown at classification time. On full controls the
+observer measures only Cargo and Pester seconds for Windows.
