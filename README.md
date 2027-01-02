@@ -136,8 +136,11 @@ For Octroi, pass `octroi: true` instead of a secret, set `OCTROI_URL` in
 the caller and grant the call only `contents: read` and `id-token: write`.
 The commit job inherits those permissions. The generator only gets read
 access to contents. Bind the `upgrade-fixup` rule to the caller workflow,
-the exact reusable workflow ref, pushes to `refs/heads/mise/upgrade-*`
-and `contents: write`. Keep the caller's paths limited to generated files.
+the exact reusable workflow ref, push events and `contents: write`.
+For grouped updates, restrict the rule to `refs/heads/mise/upgrade-*`.
+For ungrouped updates, use the exact ref `refs/heads/mise/upgrade`.
+Match the caller's push filter to the rule and keep its paths limited to
+generated files.
 
 ## Shared update rules
 
