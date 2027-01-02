@@ -139,8 +139,9 @@ access to contents. Bind the `upgrade-fixup` rule to the caller workflow,
 the exact reusable workflow ref, push events and `contents: write`.
 For grouped updates, restrict the rule to `refs/heads/mise/upgrade-*`.
 For ungrouped updates, use the exact ref `refs/heads/mise/upgrade`.
-Match the caller's push filter to the rule and keep its paths limited to
-generated files.
+Match `on.push.branches` to the rule. List generated files in the reusable
+workflow's `with.paths` input. Leave `on.push.paths` unset so a push that
+only changes a manifest or lockfile still regenerates those files.
 
 ## Shared update rules
 
