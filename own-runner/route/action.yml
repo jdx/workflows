@@ -1,0 +1,34 @@
+# See "own-runner" in README.md.
+name: Own runner route
+description: Wait until each job has started on our own machines or can no longer start there. Takes two minutes at most
+inputs:
+  workflow:
+    description: File name of the workflow with the jobs on our own machines
+    default: own-linux.yml
+  jobs:
+    description: Names of the jobs in that workflow, separated by spaces or lines
+    required: true
+  github-token:
+    description: Token that can read the runs
+    default: ${{ github.token }}
+outputs:
+  own:
+    description: JSON list of the jobs that our machines took. Run the others elsewhere
+    value: ${{ steps.run.outputs.own }}
+  run:
+    description: ID of the run with those jobs, for `result`
+    value: ${{ steps.run.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        JOBS: ${{ inputs.jobs }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        # The `run-name` that the workflow must have.
+        RUN_NAME: own-runner ${{ github.event.pull_request.number || github.ref_name }}
+        SCRIPT: ${{ github.action_path }}/../../scripts/own_runner.py
+      run: python3 -I "$SCRIPT" route >> "$GITHUB_OUTPUT"

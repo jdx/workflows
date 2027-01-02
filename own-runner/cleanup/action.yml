@@ -1,0 +1,21 @@
+# See "own-runner" in README.md.
+name: Own runner cleanup
+description: Cancel a run that no machine has picked up. Call it from `workflow_run`, when the workflow with the fallback is done
+inputs:
+  workflow:
+    description: File name of the workflow with the jobs on our own machines
+    default: own-linux.yml
+  github-token:
+    description: Token that can read the runs and cancel them, with write access to actions
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        SCRIPT: ${{ github.action_path }}/../../scripts/own_runner.py
+      run: python3 -I "$SCRIPT" cleanup

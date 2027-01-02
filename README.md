@@ -10,6 +10,7 @@ Reusable GitHub Actions workflows and composite actions shared by jdx repositori
 | `retry/action.yml` | Composite action that retries a command on failure or timeout (replaces `nick-fields/retry`) |
 | `gpg-import/action.yml` | Composite action that imports a GPG key and configures git signing (replaces `crazy-max/ghaction-import-gpg`) |
 | `reuse-pr-ci/action.yml` | Composite action that finds the pull request run that already tested the tree just pushed to `main` |
+| `own-runner/*/action.yml` | Composite actions that run jobs on our own machines first, and elsewhere if those are busy or off |
 | `upgrade-prs.toml` | Shared rules for the update pull requests `mise upgrade --pr` opens |
 
 Each workflow's header comment shows the caller setup.
@@ -212,6 +213,93 @@ entire configure --local --checkpoint-remote github:<you>/<private-repo>
 ```
 
 Both write `.entire/settings.local.json`, which is not committed.
+
+## own-runner
+
+Runs jobs on our own machines, if they have room, and elsewhere otherwise. CI neither
+fails nor waits for long because a machine is busy or off: after two minutes, the job
+runs elsewhere. Only for repositories that the machines have runners for.
+In a private one, the jobs with these actions also need the permission `actions: read`.
+
+The jobs for our machines are in a workflow of their own, because a job that no runner
+picks up waits for a day, and the run with it. `own-linux.yml`:
+
+```yaml
+# `route` finds the run by this name.
+run-name: own-runner ${{ github.event.pull_request.number || github.ref_name }}
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: vars.OWN_LINUX == 'true' # and a trusted author, the same as for `route`
+    runs-on: jdx-linux-rented-v1
+    timeout-minutes: 20
+    steps:
+      - id: permit
+        uses: jdx/workflows/own-runner/permit@v1
+      # `route` looks for a step with this name.
+      - name: Admitted
+        if: steps.permit.outputs.admitted == 'true'
+        run: "true" # at once: `route` may stop waiting soon
+      - if: steps.permit.outputs.admitted == 'true'
+        run: rm -rf ~/.cache/mbx # what an earlier job must not leave to this one
+      - if: steps.permit.outputs.admitted == 'true'
+        run: cargo test # every other step needs this `if`
+```
+
+In `ci.yml`, the same job is the fallback:
+
+```yaml
+jobs:
+  route:
+    if: vars.OWN_LINUX == 'true' && github.run_attempt == 1 # and a trusted author
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      own: ${{ steps.route.outputs.own }}
+      run: ${{ steps.route.outputs.run }}
+    steps:
+      - id: route
+        continue-on-error: true # then everything runs here
+        uses: jdx/workflows/own-runner/route@v1
+        with:
+          jobs: test
+
+  test:
+    needs: route
+    if: ${{ !cancelled() && !contains(fromJSON(needs.route.outputs.own || '[]'), 'test') }}
+
+  # Needs the slow jobs too, so that it has nothing left to wait for.
+  own-result:
+    needs: [route, windows]
+    if: ${{ !cancelled() && (needs.route.outputs.own || '[]') != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: jdx/workflows/own-runner/result@v1
+        with:
+          jobs: ${{ needs.route.outputs.own }}
+          run: ${{ needs.route.outputs.run }}
+```
+
+**The required check has to need `own-result`, and may accept a skipped `test` only if
+`route` says that our machines took it.** Repeat all jobs of a failed run to use only the
+other runners.
+
+`cleanup` cancels a run that no machine picked up. Call it in a workflow with
+`on: workflow_run` for `ci`, with the permission `actions: write`. It waits up to half
+an hour for jobs that still work, so give it `timeout-minutes: 35`.
+
+A machine keeps its home directory between jobs. So never send it forks, secrets or
+releases, and don't send pull requests to the same machine as `main`.
+
+To see how it went, in a checkout of this repository:
+
+```sh
+python3 scripts/own_runner.py report jdx/mr-boxington --days 7
+```
 
 ## reuse-pr-ci
 

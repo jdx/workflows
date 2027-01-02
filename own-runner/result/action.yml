@@ -1,0 +1,24 @@
+# See "own-runner" in README.md.
+name: Own runner result
+description: Wait for the jobs that our own machines took, and fail unless all of them succeeded
+inputs:
+  jobs:
+    description: The output `own` of `route`
+    required: true
+  run:
+    description: The output `run` of `route`
+    required: true
+  github-token:
+    description: Token that can read the runs
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        JOBS: ${{ inputs.jobs }}
+        RUN: ${{ inputs.run }}
+        SCRIPT: ${{ github.action_path }}/../../scripts/own_runner.py
+      run: python3 -I "$SCRIPT" result
