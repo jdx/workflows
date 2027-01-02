@@ -147,9 +147,9 @@ def cleanup():
                 continue
             print(f"Cancelling {run['html_url']}")
             cancel = f"repos/{repo}/actions/runs/{run['id']}/cancel"
-            # It may have ended in the meantime.
-            subprocess.run(["gh", "api", "-X", "POST", cancel], check=False)
-            runs.remove(run)
+            # If this fails, the run has ended in the meantime, or the next round tries again.
+            if subprocess.run(["gh", "api", "-X", "POST", cancel], check=False).returncode == 0:
+                runs.remove(run)
         if not runs or time.time() > give_up:
             return
         time.sleep(30)

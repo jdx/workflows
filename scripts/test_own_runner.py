@@ -124,25 +124,29 @@ class OwnRunner(unittest.TestCase):
         self.changes = [(0, (REFUSED, PASSED, PASSED))]
         self.assertFalse(self.result("lint"))
 
-    def cleanup(self, *changes):
+    def cleanup(self, *changes, codes=(0,)):
         self.changes = changes
         with (
             mock.patch.object(own_runner.subprocess, "run") as run,
             contextlib.redirect_stdout(io.StringIO()),
         ):
+            run.side_effect = [mock.Mock(returncode=code) for code in codes]
             own_runner.cleanup()
-        return run.called
+        return run.call_count
 
     def test_cleanup_cancels_what_just_waits_after_the_deadline(self):
-        self.assertTrue(self.cleanup((0, (QUEUED, REFUSED, QUEUED))))
+        self.assertEqual(1, self.cleanup((0, (QUEUED, REFUSED, QUEUED))))
         self.assertGreater(self.now, START + own_runner.DEADLINE)
 
     def test_cleanup_waits_for_a_job_that_works(self):
-        self.assertTrue(self.cleanup((0, (QUEUED, TAKEN, QUEUED)), (300, (QUEUED, FAILED, QUEUED))))
+        self.assertEqual(1, self.cleanup((0, (QUEUED, TAKEN, QUEUED)), (300, (QUEUED, FAILED, QUEUED))))
         self.assertGreater(self.now, START + 300)
 
+    def test_cleanup_repeats_a_cancellation_that_failed(self):
+        self.assertEqual(3, self.cleanup((0, (QUEUED, QUEUED, QUEUED)), codes=(1, 1, 0)))
+
     def test_cleanup_gives_up_while_a_job_works(self):
-        self.assertFalse(self.cleanup((0, (QUEUED, TAKEN, QUEUED))))
+        self.assertEqual(0, self.cleanup((0, (QUEUED, TAKEN, QUEUED))))
 
     def test_report_counts_only_answers(self):
         run = {"run_started_at": stamp(0)}
