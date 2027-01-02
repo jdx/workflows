@@ -156,8 +156,7 @@ class Pilot(unittest.TestCase):
         self.platform_jobs()
         self.assertEqual(self.check(), (1, 3, 180, True))
 
-    def test_platform_replay(self):
-        self.platform_jobs()
+    def replay_jobs(self, contract, observed):
         from observe_ci import observe
 
         current = self.routes["actions/runs/2"]
@@ -169,15 +168,11 @@ class Pilot(unittest.TestCase):
                 ]
             )
         )
-        policy["observe"] = {
-            hk.WIN: "Run cargo tests",
-            hk.MAC1: hk.LIB,
-            hk.MAC2: hk.LIB,
-        }
+        policy["observe"] = observed
         rows = self.routes["actions/runs/3/attempts/1/jobs?per_page=100"]
         self.routes["actions/runs/2/attempts/1/jobs?per_page=100"] = rows
         for job in rows["jobs"]:
-            if job["name"] in hk.CONTRACT:
+            if job["name"] in contract:
                 job.update(run_id=2, head_sha="a" * 40)
                 job["steps"][1]["name"] = "Verify platform checkout " + "a" * 40
                 for step in job["steps"]:
@@ -188,12 +183,23 @@ class Pilot(unittest.TestCase):
 
         def replay():
             return observe(
-                policy, 2, lambda path: self.routes[path.removeprefix("repos/jdx/hk/")]
+                policy,
+                2,
+                lambda path: self.routes[
+                    path.removeprefix("repos/" + policy["repository"] + "/")
+                ],
             )["observations"]
 
+        return replay, {job["name"]: job for job in rows["jobs"]}
+
+    def test_platform_replay(self):
+        self.platform_jobs()
+        replay, rows = self.replay_jobs(
+            hk.CONTRACT, {hk.WIN: "Run cargo tests", hk.MAC1: hk.LIB, hk.MAC2: hk.LIB}
+        )
         self.assertEqual(replay()[hk.WIN]["runner_seconds"], 10)
         self.assertEqual(replay()[hk.MAC1]["runner_seconds"], 60)
-        next(j for j in rows["jobs"] if j["name"] == hk.MAC2)["conclusion"] = "failure"
+        rows[hk.MAC2]["conclusion"] = "failure"
         self.assertTrue(replay()[hk.MAC2]["possible_false_reuse"])
 
     def test_incomplete_platform_evidence(self):
@@ -259,6 +265,31 @@ class Pilot(unittest.TestCase):
     def test_fnox(self):
         self.fnox()
         self.assertEqual(self.check(), (1, 3, 120, False))
+
+    def test_fnox_replay(self):
+        self.fnox()
+        replay, rows = self.replay_jobs(
+            hk.FNOX,
+            {
+                MSRV: "Run cargo msrv verify",
+                "trusted / no-default-features": "Run tests without default features",
+            },
+        )
+        self.assertEqual(set(replay()), set(hk.FNOX))
+        for name in hk.FNOX:
+            with self.subTest(name=name):
+                job = rows[name]
+                self.assertEqual(replay()[name]["runner_seconds"], 60)
+                self.assertFalse(replay()[name]["possible_false_reuse"])
+                with patch.dict(job, labels=["other"]), self.assertRaises(ValueError):
+                    replay()
+                with (
+                    patch.dict(job["steps"][1], name="wrong"),
+                    self.assertRaises(ValueError),
+                ):
+                    replay()
+                with patch.dict(job, conclusion="failure"):
+                    self.assertTrue(replay()[name]["possible_false_reuse"])
 
     def test_fnox_requires_opt_in(self):
         for setting in ({"fnox_rust": False}, {"platforms": True}):
