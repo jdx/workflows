@@ -219,6 +219,7 @@ Both write `.entire/settings.local.json`, which is not committed.
 Runs jobs on our own machines, if they have room, and elsewhere otherwise. CI neither
 fails nor waits for long because a machine is busy or off: after two minutes, the job
 runs elsewhere. Only for repositories that the machines have runners for.
+In a private one, the jobs with these actions also need the permission `actions: read`.
 
 The jobs for our machines are in a workflow of their own, because a job that no runner
 picks up waits for a day, and the run with it. `own-linux.yml`:
@@ -241,6 +242,8 @@ jobs:
       # `route` looks for a step with this name.
       - name: Admitted
         if: steps.permit.outputs.admitted == 'true'
+        run: "true" # at once: `route` may stop waiting soon
+      - if: steps.permit.outputs.admitted == 'true'
         run: rm -rf ~/.cache/mbx # what an earlier job must not leave to this one
       - if: steps.permit.outputs.admitted == 'true'
         run: cargo test # every other step needs this `if`
@@ -286,8 +289,8 @@ jobs:
 other runners.
 
 `cleanup` cancels a run that no machine picked up. Call it in a workflow with
-`on: workflow_run` for `ci`, with the permission `actions: write`. It waits up to ten
-minutes for jobs that still work.
+`on: workflow_run` for `ci`, with the permission `actions: write`. It waits up to half
+an hour for jobs that still work, so give it `timeout-minutes: 35`.
 
 A machine keeps its home directory between jobs. So never send it forks, secrets or
 releases, and don't send pull requests to the same machine as `main`.

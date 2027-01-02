@@ -28,8 +28,8 @@ from concurrent.futures import ThreadPoolExecutor
 DEADLINE = 90
 # What GitHub may take to show that a job has started.
 MARGIN = 25
-# How long `cleanup` waits for jobs that still work.
-CLEANUP = 600
+# How long `cleanup` waits for jobs that still work. None should take longer than this.
+CLEANUP = 1800
 
 
 def api(path):
